@@ -1,4 +1,4 @@
-name: Build Windows Rescue APK
+name: Build Nabz Bazar APK
 
 on:
   workflow_dispatch:
@@ -18,18 +18,23 @@ jobs:
           java-version: '17'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
       - name: Install Android SDK Platform 35
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+      - name: Prepare supplied launcher logo
+        run: |
+          base64 -d branding/nabz-icon-assets.zip.b64 > /tmp/nabz-icon-assets.zip
+          mkdir -p /tmp/nabz-logo app/src/main/res/mipmap-xxxhdpi app/src/main/res/drawable-xxxhdpi
+          unzip -o /tmp/nabz-icon-assets.zip -d /tmp/nabz-logo
+          cp /tmp/nabz-logo/ic_launcher.jpg app/src/main/res/mipmap-xxxhdpi/ic_launcher.jpg
+          cp /tmp/nabz-logo/ic_launcher.jpg app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.jpg
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon clean assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: WindowsRescue-debug-apk
+          name: NabzBazar-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk

@@ -1,4 +1,5 @@
 <resources>
-    <color name="colorPrimary">#0C1830</color>
-    <color name="colorAccent">#00D6B2</color>
+    <color name="colorPrimary">#071926</color>
+    <color name="colorAccent">#34C77B</color>
+    <color name="launcher_bg">#07192A</color>
 </resources>
