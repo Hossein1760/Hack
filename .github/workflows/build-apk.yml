@@ -22,11 +22,10 @@ jobs:
         run: sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
       - name: Prepare supplied launcher logo
         run: |
-          base64 -d branding/nabz-icon-assets.zip.b64 > /tmp/nabz-icon-assets.zip
-          mkdir -p /tmp/nabz-logo app/src/main/res/mipmap-xxxhdpi app/src/main/res/drawable-xxxhdpi
-          unzip -o /tmp/nabz-icon-assets.zip -d /tmp/nabz-logo
-          cp /tmp/nabz-logo/ic_launcher.jpg app/src/main/res/mipmap-xxxhdpi/ic_launcher.jpg
-          cp /tmp/nabz-logo/ic_launcher.jpg app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.jpg
+          base64 -d branding/nabz-icon.jpg.b64 > /tmp/nabz-icon.jpg
+          mkdir -p app/src/main/res/mipmap-xxxhdpi app/src/main/res/drawable-xxxhdpi
+          cp /tmp/nabz-icon.jpg app/src/main/res/mipmap-xxxhdpi/ic_launcher.jpg
+          cp /tmp/nabz-icon.jpg app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.jpg
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
