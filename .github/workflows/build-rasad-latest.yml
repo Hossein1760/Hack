@@ -70,6 +70,41 @@ jobs:
           p.write_text(s,encoding="utf-8")
           print("Mobile news-reader layout applied.")
           PY
+      - name: Apply VHS category shelf and cinematic newsroom interface
+        working-directory: src
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 'https://raw.githubusercontent.com/Hossein1760/Hack/main/rasad-android/patch/rasad-cinematic.css' -o /tmp/rasad-cinematic.css
+          curl -fL --retry 3 'https://raw.githubusercontent.com/Hossein1760/Hack/main/rasad-android/patch/rasad-cinematic.js' -o /tmp/rasad-cinematic.js
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("app/src/main/python/index.html")
+          s=p.read_text(encoding="utf-8")
+          css=Path("/tmp/rasad-cinematic.css").read_text(encoding="utf-8")
+          js=Path("/tmp/rasad-cinematic.js").read_text(encoding="utf-8")
+          imports=[]
+          rules=[]
+          for line in css.splitlines():
+              if line.lstrip().startswith("@import "):
+                  imports.append(line.strip())
+              else:
+                  rules.append(line)
+          links='\n'.join([
+              '<link rel="preconnect" href="https://fonts.googleapis.com">',
+              '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
+              '<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;500;600;700;800;900&family=Gilda+Display&display=swap" rel="stylesheet">'
+          ])
+          if "Rasad cinematic interface v1" not in s:
+              s=s.replace("</head>", links+"\n</head>", 1)
+              s=s.replace("</style>", "\n/* Rasad cinematic interface v1 */\n"+"\n".join(rules)+"\n</style>", 1)
+          if "__rasadCinematicInstalled" not in s:
+              s=s.replace("</body>", "<script>\n"+js+"\n</script>\n</body>", 1)
+          if "id=\"rasadHero\"" in s and "__rasadCinematicInstalled" in s:
+              p.write_text(s, encoding="utf-8")
+              print("Cinematic newsroom and VHS category interface injected.")
+          else:
+              raise SystemExit("Cinematic injection validation failed")
+          PY
       - name: Create full-safe launcher icon
         working-directory: src
         run: |
