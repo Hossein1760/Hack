@@ -1,0 +1,32 @@
+name: Inspect Rasad Source ZIP
+on:
+  push:
+    paths:
+      - '.github/workflows/inspect-rasad-source.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify user source archive
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 'https://github.com/Hossein1760/Hack/releases/download/rasad-source-update/rasad-android-github.zip' -o /tmp/rasad-source.zip
+          echo '8196925d2394fcc95b8e48d3e5580c6452831c3ee80ac6510acfc652481a4c6a  /tmp/rasad-source.zip' | sha256sum -c -
+          mkdir -p /tmp/rasad-unpacked
+          unzip -q /tmp/rasad-source.zip -d /tmp/rasad-unpacked
+          echo '--- ZIP FILE LIST ---'
+          unzip -l /tmp/rasad-source.zip | head -100
+          echo '--- PROJECT ROOTS ---'
+          find /tmp/rasad-unpacked -maxdepth 4 \( -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts -o -name server.py \) -print | head -100
+          cd /tmp
+          zip -qr rasad-source-inspected.zip rasad-unpacked
+      - name: Upload extracted source for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rasad-source-extracted-for-review
+          path: /tmp/rasad-source-inspected.zip
+          if-no-files-found: error
+          retention-days: 7
