@@ -92,7 +92,7 @@ jobs:
           </svg>
           SVG
           rsvg-convert -w 1024 -h 1024 /tmp/rasad-icon.svg -o /tmp/rasad-icon.png
-          python -m pip install --quiet pillow
+          sudo apt-get install -y -qq python3-pil
           python - <<'PY'
           from PIL import Image
           from pathlib import Path
