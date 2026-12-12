@@ -20,6 +20,8 @@ jobs:
           test -f project/settings.gradle
           test -f project/app/src/main/python/index.html
           test -f project/app/src/main/java/ir/rasad/media/MainActivity.java
+          sed -i 's/CookieManager\.getInstance()/android.webkit.CookieManager.getInstance()/' project/app/src/main/java/ir/rasad/media/MainActivity.java
+          grep -q 'android\.webkit\.CookieManager\.getInstance()' project/app/src/main/java/ir/rasad/media/MainActivity.java
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
