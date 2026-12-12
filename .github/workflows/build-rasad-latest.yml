@@ -51,16 +51,15 @@ jobs:
       - name: Build debug APK
         working-directory: src
         run: gradle assembleDebug --no-daemon
-      - name: Install Android signing tools
-        uses: android-actions/setup-android@v3
       - name: Sign APK with modern Android signature schemes
         working-directory: src
         run: |
           set -euo pipefail
-          sdkmanager "build-tools;35.0.0"
+          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -x "$APKSIGNER"
           keytool -genkeypair -v -keystore /tmp/rasad-signing.jks -storepass RasadTemp2026 -keypass RasadTemp2026 -alias rasad -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Rasad Media, OU=Mobile, O=Rasad, L=Tehran, ST=Tehran, C=IR"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks /tmp/rasad-signing.jks --ks-key-alias rasad --ks-pass pass:RasadTemp2026 --key-pass pass:RasadTemp2026 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out app/build/outputs/apk/debug/RasadMedia-fixed.apk app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/RasadMedia-fixed.apk
+          "$APKSIGNER" sign --ks /tmp/rasad-signing.jks --ks-key-alias rasad --ks-pass pass:RasadTemp2026 --key-pass pass:RasadTemp2026 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out app/build/outputs/apk/debug/RasadMedia-fixed.apk app/build/outputs/apk/debug/app-debug.apk
+          "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/debug/RasadMedia-fixed.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
