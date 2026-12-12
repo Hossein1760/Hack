@@ -51,10 +51,20 @@ jobs:
       - name: Build debug APK
         working-directory: src
         run: gradle assembleDebug --no-daemon
+      - name: Install Android signing tools
+        uses: android-actions/setup-android@v3
+      - name: Sign APK with modern Android signature schemes
+        working-directory: src
+        run: |
+          set -euo pipefail
+          sdkmanager "build-tools;35.0.0"
+          keytool -genkeypair -v -keystore /tmp/rasad-signing.jks -storepass RasadTemp2026 -keypass RasadTemp2026 -alias rasad -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Rasad Media, OU=Mobile, O=Rasad, L=Tehran, ST=Tehran, C=IR"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks /tmp/rasad-signing.jks --ks-key-alias rasad --ks-pass pass:RasadTemp2026 --key-pass pass:RasadTemp2026 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out app/build/outputs/apk/debug/RasadMedia-fixed.apk app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/RasadMedia-fixed.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: RasadMedia-latest-debug-apk
-          path: src/app/build/outputs/apk/debug/app-debug.apk
+          name: RasadMedia-modern-signed-apk
+          path: src/app/build/outputs/apk/debug/RasadMedia-fixed.apk
           if-no-files-found: error
           retention-days: 14
