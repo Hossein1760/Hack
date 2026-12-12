@@ -22,7 +22,8 @@
   const rail=make('nav','rasad-rail');rail.setAttribute('aria-label','خبرهای شاخص');
   const cloud=make('div','rasad-hero-cloud');cloud.setAttribute('aria-hidden','true');
   const mist=make('div','rasad-mist');mist.setAttribute('aria-hidden','true');
-  hero.append(ring,rail,cloud,mist);
+  const count=make('div','rasad-hero-count');count.innerHTML='<strong>01</strong> / 03';count.setAttribute('aria-hidden','true');
+  hero.append(ring,rail,cloud,mist,count);
   top.insertAdjacentElement('afterend',hero);
   const layout=document.querySelector('.layout');
   const side=document.querySelector('.side');
@@ -116,7 +117,7 @@
     const c=b.querySelector('.cover-bottom span:last-child');if(c)c.textContent=count+' خبر';
    }
   });
-  const chosen=buttons.find(b=>b.dataset.cat===String((window.state&&state.category)||''))||buttons[0];
+  const chosen=buttons.find(b=>b.dataset.cat===String((typeof state!=='undefined'&&state.category)||''))||buttons[0];
   buttons.forEach(b=>b.classList.toggle('is-open',b===chosen));
   if(all)all.classList.toggle('active',!state.category);
   if(allHolder)allHolder.classList.toggle('is-all-active',!state.category);
@@ -145,7 +146,7 @@
  }
  function updateHeroFromArticles(){
   if(!$('rasadHero'))return;
-  const list=Array.isArray(window.articles)?articles:[];
+  const list=(typeof articles!=='undefined'&&Array.isArray(articles))?articles:[];
   let picks=list.slice(0,3).map((a,i)=>makeHeroItem(a,i));
   if(!picks.length)picks=fallback.map((a,i)=>makeHeroItem(a,i));
   while(picks.length<3)picks.push(makeHeroItem(fallback[picks.length],picks.length));
@@ -313,7 +314,7 @@
   const host=$('articles');if(!host||host.dataset.rasadDetailBound)return;host.dataset.rasadDetailBound='1';
   host.addEventListener('click',e=>{
    const card=e.target.closest('.article');if(!card||e.target.closest('a,button,input,select,textarea'))return;
-   const index=Number(card.dataset.articleIndex);const a=Array.isArray(window.articles)?articles[index]:null;if(!a)return;
+   const index=Number(card.dataset.articleIndex);const a=(typeof articles!=='undefined'&&Array.isArray(articles))?articles[index]:null;if(!a)return;
    openStoryDetail(a,index,card.querySelector('.thumb img'));
   });
  }
