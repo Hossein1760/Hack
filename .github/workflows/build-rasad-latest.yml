@@ -1,0 +1,57 @@
+name: Build Rasad Mobile From Latest Source ZIP
+on:
+  push:
+    paths:
+      - '.github/workflows/build-rasad-latest.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify source
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 'https://github.com/Hossein1760/Hack/releases/download/rasad-source-update/rasad-android-github.zip' -o /tmp/source.zip
+          echo '8196925d2394fcc95b8e48d3e5580c6452831c3ee80ac6510acfc652481a4c6a  /tmp/source.zip' | sha256sum -c -
+          mkdir -p "$GITHUB_WORKSPACE/src"
+          unzip -q /tmp/source.zip -d "$GITHUB_WORKSPACE/src"
+          test -f "$GITHUB_WORKSPACE/src/rasad-unpacked/settings.gradle"
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Add official Xray Android arm64 core
+        working-directory: src/rasad-unpacked
+        run: |
+          set -euo pipefail
+          base='https://github.com/XTLS/Xray-core/releases/latest/download'
+          file='Xray-android-arm64-v8a.zip'
+          curl -fL --retry 3 "$base/$file" -o "$file"
+          curl -fL --retry 3 "$base/$file.dgst" -o "$file.dgst"
+          sum=$(grep -m1 '256=' "$file.dgst" | grep -oE '[0-9a-fA-F]{64}' | head -1)
+          test -n "$sum"
+          echo "$sum  $file" | sha256sum -c -
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          unzip -p "$file" xray > app/src/main/jniLibs/arm64-v8a/libxray.so
+          chmod 755 app/src/main/jniLibs/arm64-v8a/libxray.so
+      - name: Build debug APK
+        working-directory: src/rasad-unpacked
+        run: gradle assembleDebug --no-daemon
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RasadMedia-latest-debug-apk
+          path: src/rasad-unpacked/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
