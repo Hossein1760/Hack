@@ -20,6 +20,30 @@ jobs:
           unzip -q rasad-android-github-v2.zip -d project
           test -f project/settings.gradle
           test -f project/app/src/main/python/index.html
+          # Install a safe-zone adaptive launcher icon (no oversized foreground crop).
+          mkdir -p project/app/src/main/res/drawable project/app/src/main/res/mipmap-anydpi-v26 project/app/src/main/res/values
+          cat > project/app/src/main/res/drawable/ic_rasad_foreground.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M24,34 L34,24 M74,24 L84,34"/>
+              <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="5.2" android:strokeLineJoin="round" android:pathData="M22,36 Q22,32 27,32 L81,32 Q86,32 86,37 L86,72 Q86,77 81,77 L27,77 Q22,77 22,72 Z"/>
+              <path android:fillColor="#00000000" android:strokeColor="#7DD3FC" android:strokeWidth="2.8" android:pathData="M34,54 A20,20 0,1 0,74 54 A20,20 0,1 0,34 54"/>
+              <path android:fillColor="#7DD3FC" android:pathData="M49,38 L53,38 L53,70 L49,70 Z M38,52 L70,52 L70,56 L38,56 Z"/>
+              <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4.8" android:strokeLineCap="round" android:pathData="M67,68 L84,85"/>
+              <path android:fillColor="#F43F5E" android:pathData="M48,45 L48,63 L64,54 Z"/>
+              <path android:fillColor="#00000000" android:strokeColor="#F43F5E" android:strokeWidth="3.5" android:strokeLineCap="round" android:pathData="M88,43 Q96,54 88,65 M94,36 Q106,54 94,72"/>
+          </vector>
+          EOF
+          cat > project/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_rasad_background"/>
+              <foreground android:drawable="@drawable/ic_rasad_foreground"/>
+          </adaptive-icon>
+          EOF
+          cp project/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml project/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          cat > project/app/src/main/res/values/ic_rasad_colors.xml <<'EOF'
+          <resources><color name="ic_rasad_background">#061943</color></resources>
+          EOF
+          sed -i 's/<application android:label=/<application android:icon="@mipmap\/ic_launcher" android:roundIcon="@mipmap\/ic_launcher_round" android:label=/' project/app/src/main/AndroidManifest.xml
           test -f project/app/src/main/java/ir/rasad/media/MainActivity.java
           sed -i 's/CookieManager\.getInstance()/android.webkit.CookieManager.getInstance()/' project/app/src/main/java/ir/rasad/media/MainActivity.java
           grep -q 'android\.webkit\.CookieManager\.getInstance()' project/app/src/main/java/ir/rasad/media/MainActivity.java
