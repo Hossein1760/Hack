@@ -99,7 +99,7 @@ jobs:
               s=s.replace("</style>", "\n/* Rasad cinematic interface v1 */\n"+"\n".join(rules)+"\n</style>", 1)
           if "__rasadCinematicInstalled" not in s:
               s=s.replace("</body>", "<script>\n"+js+"\n</script>\n</body>", 1)
-          if "id=\"rasadHero\"" in s and "__rasadCinematicInstalled" in s:
+          if "hero.id" in s and "__rasadCinematicInstalled" in s:
               p.write_text(s, encoding="utf-8")
               print("Cinematic newsroom and VHS category interface injected.")
           else:
