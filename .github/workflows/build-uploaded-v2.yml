@@ -3,7 +3,6 @@ on:
   push:
     paths:
       - 'rasad-android-github-v2.zip'
-      - '.github/workflows/build-uploaded-v2.yml'
   workflow_dispatch:
 permissions:
   contents: read
