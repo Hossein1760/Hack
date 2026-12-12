@@ -45,6 +45,9 @@ jobs:
           mkdir -p app/src/main/jniLibs/arm64-v8a
           unzip -p "$file" xray > app/src/main/jniLibs/arm64-v8a/libxray.so
           chmod 755 app/src/main/jniLibs/arm64-v8a/libxray.so
+      - name: Fix Android WebView cookie namespace
+        working-directory: src
+        run: sed -i 's/CookieManager.getInstance()/android.webkit.CookieManager.getInstance()/' app/src/main/java/ir/rasad/media/MainActivity.java
       - name: Build debug APK
         working-directory: src
         run: gradle assembleDebug --no-daemon
