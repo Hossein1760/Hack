@@ -17,7 +17,7 @@ jobs:
           echo '8196925d2394fcc95b8e48d3e5580c6452831c3ee80ac6510acfc652481a4c6a  /tmp/source.zip' | sha256sum -c -
           mkdir -p "$GITHUB_WORKSPACE/src"
           unzip -q /tmp/source.zip -d "$GITHUB_WORKSPACE/src"
-          test -f "$GITHUB_WORKSPACE/src/rasad-unpacked/settings.gradle"
+          test -f "$GITHUB_WORKSPACE/src/settings.gradle"
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -32,7 +32,7 @@ jobs:
         with:
           gradle-version: '8.7'
       - name: Add official Xray Android arm64 core
-        working-directory: src/rasad-unpacked
+        working-directory: src
         run: |
           set -euo pipefail
           base='https://github.com/XTLS/Xray-core/releases/latest/download'
@@ -46,12 +46,12 @@ jobs:
           unzip -p "$file" xray > app/src/main/jniLibs/arm64-v8a/libxray.so
           chmod 755 app/src/main/jniLibs/arm64-v8a/libxray.so
       - name: Build debug APK
-        working-directory: src/rasad-unpacked
+        working-directory: src
         run: gradle assembleDebug --no-daemon
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: RasadMedia-latest-debug-apk
-          path: src/rasad-unpacked/app/build/outputs/apk/debug/app-debug.apk
+          path: src/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
