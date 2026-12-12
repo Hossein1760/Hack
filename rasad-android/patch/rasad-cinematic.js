@@ -297,7 +297,7 @@
   const saved=(()=>{try{return new Set(JSON.parse(localStorage.getItem('rasadBookmarks')||'[]'));}catch(e){return new Set();}})();
   host.querySelectorAll('.article').forEach(card=>{
    if(card.querySelector('.rasad-bookmark'))return;
-   const idx=Number(card.dataset.articleIndex);const a=Array.isArray(window.articles)?articles[idx]:null;
+   const idx=Number(card.dataset.articleIndex);const a=(typeof articles!=='undefined'&&Array.isArray(articles))?articles[idx]:null;
    const anchor=card.querySelector('.thumb')||card.querySelector('.articlebody');if(!anchor)return;
    const b=make('button','rasad-bookmark',saved.has(a?.link)?'♥':'♡');b.type='button';b.setAttribute('aria-label','ذخیره خبر');b.classList.toggle('is-saved',saved.has(a?.link));
    b.addEventListener('click',e=>{
