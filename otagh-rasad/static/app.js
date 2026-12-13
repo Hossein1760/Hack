@@ -309,17 +309,17 @@ function filenameFromHeader(header, fallback) {
   if (!match) return fallback;
   try { return decodeURIComponent(match[1]); } catch { return match[1]; }
 }
-async function saveBank() {
+function saveBank() {
   try {
     toast("در حال آماده‌سازی بانک و بسته‌بندی رسانه‌ها…");
-    const response = await fetch("/api/bank/export", { method:"POST" });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.detail || "ساخت فایل بانک ناموفق بود.");
-    }
-    const blob = await response.blob();
-    downloadBlob(blob, filenameFromHeader(response.headers.get("Content-Disposition"), "otagh-rasad-bank.zip"));
-    toast("بانک اطلاعاتی و رسانه‌ها دانلود شد.", "success");
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = "/api/bank/export";
+    form.style.display = "none";
+    document.body.appendChild(form);
+    form.submit();
+    setTimeout(() => form.remove(), 1500);
+    toast("درخواست دانلود بانک ارسال شد؛ فایل ZIP در پوشه دانلودها ذخیره می‌شود.", "success");
   } catch (error) { toast(error.message, "error"); }
 }
 async function loadBankFile(file) {
