@@ -15,7 +15,7 @@ from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError
 from telethon.tl.types import Channel
 
-APP_VERSION = "6.0.0"
+APP_VERSION = "6.1.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -473,5 +473,6 @@ if __name__ == "__main__":
         self_test()
         raise SystemExit(0)
     import uvicorn
-    threading.Timer(1.8,lambda:webbrowser.open("http://127.0.0.1:8765")).start()
+    if os.environ.get("OTAGH_NO_BROWSER") != "1":
+        threading.Timer(1.8,lambda:webbrowser.open("http://127.0.0.1:8765")).start()
     uvicorn.run(app,host="127.0.0.1",port=8765,log_level="info")
