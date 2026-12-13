@@ -58,7 +58,7 @@ function setPage(page) {
     topics:"سوژه‌های مشترک",
     posts:"پیام‌های همین جست‌وجو",
     sources:"مدیریت کانال‌ها",
-    telegram:"اتصال تلگرام",
+    settings:"تنظیمات برنامه",
     banks:"یافته‌های قبلی",
     about:"راهنما و محدودیت‌ها"
   };
@@ -454,9 +454,53 @@ async function clearSearch() {
     toast("نتایج جاری پاک شد.", "success");
   } catch (error) { toast(error.message, "error"); }
 }
+const APP_THEMES = ["ocean","midnight","warm","sky","sage"];
+const APP_FONTS = {
+  "Doran":"'Doran',Tahoma,sans-serif",
+  "Tahoma":"Tahoma,'Doran',sans-serif",
+  "Arial":"Arial,'Doran',sans-serif",
+  "Segoe UI":"'Segoe UI','Doran',sans-serif"
+};
+function applyAppearance() {
+  let theme="ocean", font="Doran";
+  try {
+    theme=localStorage.getItem("otagh-rasad-theme") || "ocean";
+    font=localStorage.getItem("otagh-rasad-font") || "Doran";
+  } catch {}
+  if (!APP_THEMES.includes(theme)) theme="ocean";
+  if (!APP_FONTS[font]) font="Doran";
+  document.body.dataset.theme=theme;
+  document.documentElement.style.setProperty("--app-font",APP_FONTS[font]);
+  if ($("fontSelect")) $("fontSelect").value=font;
+  document.querySelectorAll(".theme-option").forEach(button =>
+    button.classList.toggle("selected",button.dataset.theme===theme));
+}
+function saveTheme(theme) {
+  if (!APP_THEMES.includes(theme)) return;
+  try { localStorage.setItem("otagh-rasad-theme",theme); } catch {}
+  applyAppearance();
+  toast("رنگ‌بندی برنامه تغییر کرد.", "success");
+}
+function saveFont(font) {
+  if (!APP_FONTS[font]) return;
+  try { localStorage.setItem("otagh-rasad-font",font); } catch {}
+  applyAppearance();
+  toast("فونت برنامه تغییر کرد.", "success");
+}
+
 function bindEvents() {
   document.querySelectorAll(".nav [data-page]").forEach(button => button.addEventListener("click", () => setPage(button.dataset.page)));
   document.querySelectorAll("[data-go]").forEach(button => button.addEventListener("click", () => setPage(button.dataset.go)));
+  $("themeOptions").addEventListener("click", event => {
+    const option=event.target.closest("[data-theme]");
+    if (option) saveTheme(option.dataset.theme);
+  });
+  $("fontSelect").addEventListener("change", event => saveFont(event.target.value));
+  $("resetAppearance").addEventListener("click", () => {
+    try { localStorage.removeItem("otagh-rasad-theme"); localStorage.removeItem("otagh-rasad-font"); } catch {}
+    applyAppearance();
+    toast("تنظیمات ظاهری به حالت اولیه برگشت.", "success");
+  });
   $("searchBtn").addEventListener("click", runSearch);
   $("saveBankBtn").addEventListener("click", saveBank);
   $("saveBankPageBtn").addEventListener("click", saveBank);
@@ -510,6 +554,7 @@ function bindEvents() {
   document.addEventListener("keydown", event => { if (event.key === "Escape") closeLightbox(); });
 }
 async function initialize() {
+  applyAppearance();
   initDateRange();
   bindEvents();
   await refreshStatus();
