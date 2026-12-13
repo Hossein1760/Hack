@@ -338,6 +338,10 @@ async function loadBankFile(file) {
     state.currentMeta = data.search_meta || {};
     if (state.currentMeta.start_date) $("startDate").value = state.currentMeta.start_date;
     if (state.currentMeta.end_date) $("endDate").value = state.currentMeta.end_date;
+    if (state.currentMeta.min_channels) {
+      $("minChannels").value = String(state.currentMeta.min_channels);
+      $("topicThreshold").value = String(state.currentMeta.min_channels);
+    }
     await refreshStatus();
     await Promise.all([loadTopics(), loadPosts()]);
     setPage("topics");
