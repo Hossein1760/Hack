@@ -1,199 +1,471 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { page: "dashboard", refreshTimer: null, postTimer: null, topicTimer: null, toastTimer: null };
+const state = {
+  page: "dashboard",
+  currentMeta: {},
+  topicTimer: null,
+  postTimer: null,
+  toastTimer: null,
+  busy: false
+};
 
 function esc(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
   })[ch]);
 }
 function toast(message, kind = "info") {
-  const box = $("toast"); if (!box) return;
-  box.textContent = message; box.dataset.kind = kind; box.style.display = "block";
+  const box = $("toast");
+  if (!box) return;
+  box.textContent = message;
+  box.dataset.kind = kind;
+  box.style.display = "block";
   clearTimeout(state.toastTimer);
-  state.toastTimer = setTimeout(() => { box.style.display = "none"; }, 4200);
+  state.toastTimer = setTimeout(() => { box.style.display = "none"; }, 4500);
 }
 async function api(url, options = {}) {
   const response = await fetch(url, {
-    cache: "no-store", ...options,
+    cache: "no-store",
+    ...options,
     headers: { ...(options.headers || {}), "Content-Type": "application/json" }
   });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.detail || payload.message || ("خطای سرور (" + response.status + ")"));
-  return payload;
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.detail || result.message || ("خطای سرور " + response.status));
+  return result;
 }
 function faDate(value) {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString("fa-IR");
 }
+function localDateValue(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return y + "-" + m + "-" + d;
+}
+function initDateRange() {
+  const now = new Date();
+  const week = new Date(now);
+  week.setDate(now.getDate() - 6);
+  $("endDate").value = localDateValue(now);
+  $("startDate").value = localDateValue(week);
+}
 function setPage(page) {
   const titles = {
-    dashboard:"نمای کلی رصد", topics:"سوژه‌های پرتکرار", posts:"آرشیو مطالب",
-    sources:"مدیریت منابع", telegram:"اتصال تلگرام", about:"درباره و امنیت"
+    dashboard:"میز رصد و جست‌وجو",
+    topics:"سوژه‌های مشترک",
+    posts:"پیام‌های همین جست‌وجو",
+    sources:"مدیریت کانال‌ها",
+    telegram:"اتصال تلگرام",
+    banks:"یافته‌های قبلی",
+    about:"راهنما و محدودیت‌ها"
   };
   if (!titles[page]) return;
   state.page = page;
-  document.querySelectorAll(".page").forEach(s => s.classList.toggle("active", s.id === page));
-  document.querySelectorAll(".nav [data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
+  document.querySelectorAll(".page").forEach(section => section.classList.toggle("active", section.id === page));
+  document.querySelectorAll(".nav [data-page]").forEach(button => button.classList.toggle("active", button.dataset.page === page));
   if ($("pageTitle")) $("pageTitle").textContent = titles[page];
   if (page === "sources") loadSources();
-  if (page === "topics") loadTopics();
   if (page === "posts") loadPosts();
-  if (page === "dashboard") refreshDashboard();
+  if (page === "topics") loadTopics();
+  if (page === "dashboard") refreshStatus();
 }
-function mediaMarkup(post) {
+function postMedia(post) {
   if (!post.media_url) return "";
-  const url = esc(post.media_url);
-  if (post.media_type === "video") return '<video class="video" controls preload="metadata" src="' + url + '"></video>';
-  return '<a href="' + url + '" target="_blank" rel="noopener"><img class="media" loading="lazy" src="' + url + '" alt="تصویر مطلب"></a>';
+  const type = post.media_type || "image";
+  const label = type === "video" ? "ویدئو" : "تصویر";
+  const preview = type === "video"
+    ? '<div class="video-cover">▶</div>'
+    : '<img src="' + esc(post.media_url) + '" alt="رسانه پیام" loading="lazy">';
+  return '<div class="media-unit"><button type="button" class="media-open" data-media-url="' + esc(post.media_url) +
+    '" data-media-type="' + esc(type) + '" data-media-title="' + esc(post.channel_title || post.channel_username || "رسانه") +
+    '" data-source-url="' + esc(post.link || "") + '">' + preview + '<span class="media-label">' + label + ' · بازکردن</span></button>' +
+    '<div class="media-caption">' + esc(post.channel_title || post.channel_username || "") + '</div>' +
+    '<a class="media-download" href="' + esc(post.media_url) + '" download>↓ دانلود فایل</a></div>';
 }
-function postCard(post) {
-  const title = post.channel_title || post.channel_username || "کانال";
-  return '<article class="row post-card">' + mediaMarkup(post) +
-    '<div class="grow"><b>' + esc(title) + '</b><p class="post-text">' +
-    esc(post.text || "پست رسانه‌ای بدون کپشن") + '</p><div class="meta"><span>' +
-    esc(faDate(post.published_at)) + '</span><span>' + esc(post.media_type || "متن") +
-    '</span><a target="_blank" rel="noopener noreferrer" href="' + esc(post.link || "#") +
-    '">منبع اصلی ↗</a></div></div></article>';
+function topicMedia(media) {
+  if (!media || !media.length) return '<div class="muted">برای این سوژه رسانه قابل دریافت پیدا نشد.</div>';
+  return '<div class="gallery">' + media.map(item => postMedia({
+    media_url:item.url, media_type:item.type, channel_title:item.channel,
+    link:item.link
+  })).join("") + '</div>';
 }
-function topicCard(topic) {
-  const media = (topic.media || []).map(item => item.type === "video"
-    ? '<video class="video" controls preload="metadata" src="' + esc(item.url) + '"></video>'
-    : '<img class="media" loading="lazy" src="' + esc(item.url) + '" alt="رسانه سوژه">').join("");
-  const channels = (topic.channels || []).map(name => "<span>" + esc(name) + "</span>").join("");
-  return '<article class="row topic-card"><div class="topic-num">' +
-    Number(topic.channel_count || 0).toLocaleString("fa-IR") + '</div><div class="grow"><b>' +
-    esc(topic.title || "سوژه بدون عنوان") + '</b><p class="muted">' + esc(topic.sample || "") +
-    '</p><div class="chips">' + channels + '<span>' +
-    Number(topic.post_count || 0).toLocaleString("fa-IR") + ' مطلب</span></div>' +
-    (media ? '<div class="toolbar topic-media">' + media + '</div>' : "") +
-    '</div></article>';
+function renderSource(source) {
+  const items = source.items || [];
+  return '<details class="source"><summary>' + esc(source.title || source.username || "کانال") +
+    ' · ' + Number(source.post_count || items.length).toLocaleString("fa-IR") + ' پیام' +
+    ' <span class="pill">' + faDate(source.newest) + '</span></summary>' +
+    items.map(item => '<div class="source-item">' +
+      '<p>' + esc(item.text || "پیام بدون متن") + '</p>' +
+      '<div class="meta"><span>' + esc(faDate(item.published_at)) + '</span>' +
+      (item.media_url ? '<button type="button" class="ghost" style="padding:3px 7px" data-media-url="' + esc(item.media_url) +
+        '" data-media-type="' + esc(item.media_type || "image") + '" data-media-title="' + esc(source.title || "") +
+        '" data-source-url="' + esc(item.link || "") + '">مشاهده رسانه</button>' : '') +
+      (item.link ? '<a href="' + esc(item.link) + '" target="_blank" rel="noopener">پیام اصلی ↗</a>' : '') +
+      '</div></div>').join("") + '</details>';
 }
-async function loadStatus() {
-  const data = await api("/api/status");
-  $("dot")?.classList.toggle("on", Boolean(data.connected));
-  if ($("status")) $("status").textContent = data.connected ? "حساب تلگرام متصل است" : "تلگرام متصل نیست";
-  if ($("monitor")) $("monitor").textContent = data.monitoring ? "در حال پایش" : "متوقف";
-  if ($("channels")) $("channels").textContent = Number(data.channel_count || 0).toLocaleString("fa-IR");
-  if ($("posts")) $("posts").textContent = Number(data.post_count || 0).toLocaleString("fa-IR");
-  if ($("topics")) $("topics").textContent = Number(data.topic_count || 0).toLocaleString("fa-IR");
-  if ($("last")) $("last").textContent = faDate(data.last_poll);
-  return data;
+function renderTopic(topic) {
+  const sources = topic.sources || [];
+  const media = topic.media || [];
+  return '<article class="topic">' +
+    '<div class="topic-top"><span class="rank">سوژه مشترک</span><span class="pill ok">' +
+    Number(topic.channel_count || 0).toLocaleString("fa-IR") + ' کانال مستقل</span>' +
+    '<span class="pill">' + Number(topic.post_count || 0).toLocaleString("fa-IR") + ' پیام مرتبط</span>' +
+    '<span class="pill">آخرین انتشار: ' + esc(faDate(topic.newest)) + '</span></div>' +
+    '<h3 class="topic-title">' + esc(topic.title) + '</h3>' +
+    '<p class="topic-summary">' + esc(topic.sample || "") + '</p>' +
+    '<div class="topic-stats">' + (topic.channels || []).map(x => '<span>' + esc(x) + '</span>').join("") + '</div>' +
+    '<h4>رسانه‌های برتر این سوژه</h4>' + topicMedia(media) +
+    '<div class="head"><h4>هر رسانه چه گفته است؟</h4><span class="pill">' + sources.length + ' منبع مستقل</span></div>' +
+    '<div class="source-list">' + sources.map(renderSource).join("") + '</div>' +
+    '<div class="topic-actions"><button class="primary" data-report-index="' + Number(topic.id) +
+      '" data-report-min="' + Number($("topicThreshold")?.value || $("minChannels")?.value || 2) +
+      '">▤ تهیه رصدنامه Word برای این سوژه</button>' +
+    '<button class="ghost" data-copy-topic="' + Number(topic.id) + '">کپی عنوان سوژه</button></div>' +
+    '</article>';
 }
-async function loadSources() {
-  const target = $("sourceList"); if (!target) return;
+async function refreshStatus() {
   try {
-    const data = await api("/api/channels");
-    target.innerHTML = data.items.length ? data.items.map(c =>
-      '<div class="row"><div class="grow"><b>' + esc(c.title || c.username) +
-      '</b><small>' + esc(c.username) + ' · ' + esc(c.status) + '</small></div><span class="pill ' +
-      (c.accessible ? "ok" : "warn") + '">' + (c.accessible ? "قابل مشاهده" : "خطا / بررسی لازم") +
-      '</span><button type="button" class="danger" data-delete-channel="' + Number(c.id) +
-      '">حذف</button></div>').join("") : '<div class="empty">هنوز کانالی ثبت نشده است.</div>';
-  } catch (e) { target.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
-}
-async function loadPosts() {
-  const target = $("postList"); if (!target) return;
-  try {
-    const q = new URLSearchParams({days:$("pd")?.value || "7", q:$("pq")?.value || ""});
-    const data = await api("/api/posts?" + q);
-    target.innerHTML = data.items.length ? data.items.map(postCard).join("") :
-      '<div class="empty">مطلبی در این بازه ثبت نشده است.</div>';
-  } catch (e) { target.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
-}
-async function loadTopics() {
-  const target = $("topicList"); if (!target) return;
-  try {
-    const q = new URLSearchParams({days:$("td")?.value || "7", q:$("tq")?.value || ""});
-    const data = await api("/api/topics?" + q);
-    target.innerHTML = data.items.length ? data.items.map(topicCard).join("") :
-      '<div class="empty">سوژه‌ای در این بازه پیدا نشد.</div>';
-  } catch (e) { target.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
-}
-async function refreshDashboard() {
-  try {
-    await loadStatus();
-    const results = await Promise.all([api("/api/posts?days=1&limit=6"), api("/api/topics?days=1&limit=5")]);
-    if ($("latestPosts")) $("latestPosts").innerHTML = results[0].items.length ?
-      results[0].items.map(postCard).join("") : '<div class="empty">هنوز مطلبی دریافت نشده است.</div>';
-    if ($("latestTopics")) $("latestTopics").innerHTML = results[1].items.length ?
-      results[1].items.map(topicCard).join("") : '<div class="empty">پس از دریافت مطالب، سوژه‌ها نمایش داده می‌شوند.</div>';
-  } catch (e) {
-    if ($("status")) $("status").textContent = "ارتباط با سرور برقرار نیست";
-    toast(e.message, "error");
+    const data = await api("/api/status");
+    $("dot")?.classList.toggle("on", Boolean(data.connected));
+    if ($("status")) $("status").textContent = data.connected ? "حساب تلگرام متصل است" : "تلگرام متصل نیست";
+    if ($("channels")) $("channels").textContent = Number(data.channel_count || 0).toLocaleString("fa-IR");
+    if ($("posts")) $("posts").textContent = Number(data.post_count || 0).toLocaleString("fa-IR");
+    if ($("topics")) $("topics").textContent = Number(data.topic_count || 0).toLocaleString("fa-IR");
+    if ($("last")) $("last").textContent = faDate(data.last_poll);
+    if (data.search_meta) state.currentMeta = data.search_meta;
+    const canSave = Number(data.post_count || 0) > 0;
+    ["saveBankBtn","saveBankPageBtn"].forEach(id => { if ($(id)) $(id).disabled = !canSave; });
+    return data;
+  } catch (error) {
+    if ($("status")) $("status").textContent = "سرور در دسترس نیست";
+    return null;
   }
 }
-async function sendLoginCode() {
+function searchSummary(result) {
+  const meta = result.search_meta || {};
+  const errors = result.errors || [];
+  let html = '<b>' + esc(result.message || "جست‌وجو انجام شد.") + '</b><br>' +
+    'بازه: ' + esc(meta.start_date || "") + ' تا ' + esc(meta.end_date || "") +
+    ' · کانال‌های موفق: ' + Number(meta.successful_channels || 0).toLocaleString("fa-IR") +
+    ' از ' + Number(meta.scanned_channels || 0).toLocaleString("fa-IR");
+  if (errors.length) html += '<br><span style="color:#e5c16e">منابع دارای خطا: ' + errors.map(x => esc(x.channel) + " (" + esc(x.error) + ")").join("، ") + '</span>';
+  $("searchInfo").innerHTML = html;
+}
+async function runSearch() {
+  if (state.busy) return;
+  const start = $("startDate").value, end = $("endDate").value;
+  if (!start || !end) return toast("تاریخ شروع و پایان را تعیین کن.", "error");
+  if (end < start) return toast("تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.", "error");
+  state.busy = true;
+  $("searchBtn").disabled = true;
+  $("searchProgress").style.display = "block";
+  $("searchInfo").textContent = "در حال ارتباط با تلگرام و بررسی کانال‌ها…";
   try {
-    const result = await api("/api/tg/send-code", {method:"POST", body:JSON.stringify({
-      api_id:Number($("apiId").value), api_hash:$("apiHash").value.trim(), phone:$("phone").value.trim()
+    const result = await api("/api/search", { method:"POST", body:JSON.stringify({
+      start_date:start,
+      end_date:end,
+      min_channels:Number($("minChannels").value || 2),
+      max_per_channel:Number($("maxPerChannel").value || 500),
+      tz_offset_minutes:new Date(start + "T00:00:00").getTimezoneOffset()
     })});
-    $("codeArea").style.display = "block"; $("tgmsg").textContent = result.message; toast(result.message,"success");
-  } catch (e) { $("tgmsg").textContent = e.message; toast(e.message,"error"); }
+    state.currentMeta = result.search_meta || {};
+    searchSummary(result);
+    $("topicThreshold").value = String($("minChannels").value);
+    await refreshStatus();
+    await Promise.all([loadTopics(), loadPosts()]);
+    toast("جست‌وجو کامل شد.", "success");
+    setPage("topics");
+  } catch (error) {
+    $("searchInfo").textContent = error.message;
+    toast(error.message, "error");
+  } finally {
+    state.busy = false;
+    $("searchBtn").disabled = false;
+    $("searchProgress").style.display = "none";
+  }
 }
-async function verifyLoginCode() {
+async function loadTopics() {
+  const targets = ["topicList","featuredTopics"].map($).filter(Boolean);
+  if (!targets.length) return;
+  const q = new URLSearchParams({
+    min_channels:String($("topicThreshold")?.value || $("minChannels")?.value || 2),
+    q:$("topicQuery")?.value || ""
+  });
   try {
-    const result = await api("/api/tg/verify-code", {method:"POST", body:JSON.stringify({
-      code:$("code").value.trim(), password:$("password").value
-    })});
-    $("tgmsg").textContent = result.message; toast(result.message,"success"); await refreshDashboard();
-  } catch (e) { $("tgmsg").textContent = e.message; toast(e.message,"error"); }
+    const result = await api("/api/topics?" + q.toString());
+    const html = result.items.length
+      ? result.items.map(renderTopic).join("")
+      : '<div class="empty">در این بازه، سوژه‌ای که در تعداد کانال مستقل انتخاب‌شده تکرار شده باشد پیدا نشد.</div>';
+    targets.forEach(target => { target.innerHTML = html; });
+    if ($("topics")) $("topics").textContent = Number(result.items.length).toLocaleString("fa-IR");
+  } catch (error) {
+    targets.forEach(target => { target.innerHTML = '<div class="empty">' + esc(error.message) + '</div>'; });
+  }
 }
-async function checkTelegram() {
-  try { const result = await api("/api/tg/check"); $("tgmsg").textContent = result.message; await refreshDashboard(); }
-  catch (e) { $("tgmsg").textContent = e.message; }
+function renderPost(post) {
+  return '<div class="row">' + (post.media_url ? '<div style="width:118px;flex-shrink:0">' + postMedia(post) + '</div>' : '') +
+    '<div class="grow"><b>' + esc(post.channel_title || post.channel_username) + '</b>' +
+    '<p class="post-text">' + esc(post.text || "پیام رسانه‌ای بدون کپشن") + '</p>' +
+    '<div class="meta"><span>' + esc(faDate(post.published_at)) + '</span>' +
+    (post.link ? '<a href="' + esc(post.link) + '" target="_blank" rel="noopener">منبع اصلی ↗</a>' : '') + '</div></div></div>';
 }
-async function logoutTelegram() {
-  if (!window.confirm("نشست محلی تلگرام حذف شود؟")) return;
-  try { const result = await api("/api/tg/logout",{method:"POST"}); $("tgmsg").textContent=result.message; toast(result.message,"success"); await refreshDashboard(); }
-  catch (e) { toast(e.message,"error"); }
+async function loadPosts() {
+  if (!$("postList")) return;
+  try {
+    const q = new URLSearchParams({ q:$("postQuery")?.value || "", limit:"5000" });
+    const data = await api("/api/posts?" + q.toString());
+    $("postList").innerHTML = data.items.length
+      ? data.items.map(renderPost).join("")
+      : '<div class="empty">در جست‌وجوی جاری پیامی ثبت نشده است.</div>';
+  } catch (error) {
+    $("postList").innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
+  }
+}
+async function loadSources() {
+  try {
+    const data = await api("/api/channels");
+    $("sourceList").innerHTML = data.items.length ? data.items.map(channel =>
+      '<div class="row"><div class="grow"><b>' + esc(channel.title || channel.username) +
+      '</b><small>' + esc(channel.username) + ' · ' + esc(channel.status) + '</small></div>' +
+      '<span class="pill ' + (channel.accessible ? "ok" : "warn") + '">' +
+      (channel.accessible ? "قابل مشاهده" : "بررسی دسترسی") + '</span>' +
+      '<button class="danger" data-delete-channel="' + Number(channel.id) + '">حذف</button></div>'
+    ).join("") : '<div class="empty">هنوز کانالی ثبت نشده است.</div>';
+  } catch (error) {
+    $("sourceList").innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
+  }
 }
 async function addChannel() {
+  const body = { input:$("channel").value.trim(), name:$("channelName").value.trim() };
   try {
-    const result = await api("/api/channels",{method:"POST",body:JSON.stringify({
-      input:$("channel").value.trim(), name:$("channelName").value.trim()
-    })});
-    $("sourceMsg").textContent=result.message; $("modal").style.display="none";
-    $("channel").value=""; $("channelName").value="";
-    toast(result.message,"success"); await loadSources(); await refreshDashboard();
-  } catch (e) { $("sourceMsg").textContent=e.message; toast(e.message,"error"); }
+    const result = await api("/api/channels", { method:"POST", body:JSON.stringify(body) });
+    $("sourceMsg").textContent = result.message;
+    $("sourceModal").classList.remove("show");
+    $("channel").value = ""; $("channelName").value = "";
+    toast(result.message, "success");
+    await loadSources(); await refreshStatus();
+  } catch (error) {
+    $("sourceMsg").textContent = error.message;
+    toast(error.message, "error");
+  }
 }
 async function deleteChannel(id) {
-  if (!window.confirm("این کانال و مطالب آرشیوشده آن حذف شوند؟")) return;
-  try { await api("/api/channels/"+Number(id),{method:"DELETE"}); toast("کانال حذف شد.","success"); await loadSources(); await refreshDashboard(); }
-  catch (e) { toast(e.message,"error"); }
-}
-async function monitorAction(action) {
+  if (!window.confirm("این کانال از فهرست منابع حذف شود؟")) return;
   try {
-    const result = await api("/api/monitor/"+action,{method:"POST"});
-    toast(result.message,"success"); await refreshDashboard();
-    if (action==="poll") { await loadPosts(); await loadTopics(); }
-  } catch (e) { toast(e.message,"error"); }
+    await api("/api/channels/" + Number(id), { method:"DELETE" });
+    await loadSources(); await refreshStatus();
+    toast("کانال حذف شد.", "success");
+  } catch (error) { toast(error.message, "error"); }
+}
+async function telegramSendCode() {
+  try {
+    const data = await api("/api/tg/send-code", { method:"POST", body:JSON.stringify({
+      api_id:Number($("apiId").value), api_hash:$("apiHash").value.trim(), phone:$("phone").value.trim()
+    })});
+    $("codeArea").style.display = "block";
+    $("tgmsg").textContent = data.message;
+    toast(data.message, "success");
+  } catch (error) { $("tgmsg").textContent = error.message; toast(error.message, "error"); }
+}
+async function telegramVerify() {
+  try {
+    const data = await api("/api/tg/verify-code", { method:"POST", body:JSON.stringify({
+      code:$("code").value.trim(), password:$("password").value
+    })});
+    $("tgmsg").textContent = data.message;
+    toast(data.message, "success");
+    await refreshStatus();
+  } catch (error) { $("tgmsg").textContent = error.message; toast(error.message, "error"); }
+}
+async function telegramCheck() {
+  try {
+    const data = await api("/api/tg/check");
+    $("tgmsg").textContent = data.message;
+    await refreshStatus();
+  } catch (error) { $("tgmsg").textContent = error.message; }
+}
+async function telegramLogout() {
+  if (!window.confirm("نشست محلی تلگرام حذف شود؟")) return;
+  try {
+    const data = await api("/api/tg/logout", { method:"POST" });
+    $("tgmsg").textContent = data.message;
+    await refreshStatus();
+  } catch (error) { toast(error.message, "error"); }
+}
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename || "download";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+function filenameFromHeader(header, fallback) {
+  if (!header) return fallback;
+  const match = header.match(/filename\*=UTF-8''([^;]+)/i) || header.match(/filename="?([^";]+)"?/i);
+  if (!match) return fallback;
+  try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+}
+async function saveBank() {
+  try {
+    toast("در حال آماده‌سازی بانک و بسته‌بندی رسانه‌ها…");
+    const response = await fetch("/api/bank/export", { method:"POST" });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.detail || "ساخت فایل بانک ناموفق بود.");
+    }
+    const blob = await response.blob();
+    downloadBlob(blob, filenameFromHeader(response.headers.get("Content-Disposition"), "otagh-rasad-bank.zip"));
+    toast("بانک اطلاعاتی و رسانه‌ها دانلود شد.", "success");
+  } catch (error) { toast(error.message, "error"); }
+}
+async function loadBankFile(file) {
+  if (!file) return;
+  const form = new FormData();
+  form.append("file", file);
+  $("bankInfo").textContent = "در حال بارگذاری و بررسی فایل بانک…";
+  $("loadBankBtn").disabled = true;
+  try {
+    const response = await fetch("/api/bank/import", { method:"POST", body:form });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "بارگذاری بانک ناموفق بود.");
+    $("bankInfo").innerHTML = '<b>' + esc(data.message) + '</b><br>تعداد پیام: ' +
+      Number(data.post_count || 0).toLocaleString("fa-IR") + ' · سوژه‌های مشترک: ' +
+      Number(data.topic_count || 0).toLocaleString("fa-IR");
+    state.currentMeta = data.search_meta || {};
+    if (state.currentMeta.start_date) $("startDate").value = state.currentMeta.start_date;
+    if (state.currentMeta.end_date) $("endDate").value = state.currentMeta.end_date;
+    await refreshStatus();
+    await Promise.all([loadTopics(), loadPosts()]);
+    setPage("topics");
+    toast("بانک قبلی بارگذاری شد.", "success");
+  } catch (error) {
+    $("bankInfo").textContent = error.message;
+    toast(error.message, "error");
+  } finally {
+    $("loadBankBtn").disabled = false;
+    $("bankFile").value = "";
+  }
+}
+async function reportTopic(topicIndex, minChannels) {
+  const button = document.querySelector('[data-report-index="' + topicIndex + '"]');
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch("/api/report", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ topic_index:Number(topicIndex), min_channels:Number(minChannels || 2) })
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.detail || "ساخت رصدنامه ناموفق بود.");
+    }
+    const blob = await response.blob();
+    downloadBlob(blob, "rasadnameh-topic-" + (Number(topicIndex) + 1) + ".docx");
+    toast("فایل Word سازگار با سامانه رصدنامه آماده شد.", "success");
+  } catch (error) { toast(error.message, "error"); }
+  finally { if (button) button.disabled = false; }
+}
+function openLightbox(url, type, title, sourceUrl) {
+  const box = $("lightboxContent");
+  $("lightboxTitle").textContent = title || "رسانه سوژه";
+  box.innerHTML = type === "video"
+    ? '<video class="lightbox-media" src="' + esc(url) + '" controls autoplay playsinline></video>'
+    : '<img class="lightbox-media" src="' + esc(url) + '" alt="رسانه سوژه">';
+  $("downloadMedia").href = url;
+  $("downloadMedia").download = url.split("/").pop() || "rasad-media";
+  $("openSourceMedia").href = sourceUrl || url;
+  $("lightbox").classList.add("show");
+}
+function closeLightbox() {
+  const video = $("lightboxContent").querySelector("video");
+  if (video) video.pause();
+  $("lightbox").classList.remove("show");
+  $("lightboxContent").innerHTML = "";
+}
+async function copyTopic(index) {
+  try {
+    const data = await api("/api/topics?min_channels=" + encodeURIComponent($("topicThreshold")?.value || $("minChannels").value));
+    const topic = data.items.find(x => Number(x.id) === Number(index));
+    if (!topic) throw new Error("سوژه پیدا نشد.");
+    await navigator.clipboard.writeText(topic.title);
+    toast("عنوان سوژه کپی شد.", "success");
+  } catch (error) { toast(error.message, "error"); }
+}
+async function clearSearch() {
+  if (!window.confirm("نتایج جست‌وجوی جاری و رسانه‌های ذخیره‌نشده پاک شوند؟")) return;
+  try {
+    await api("/api/search/clear", { method:"POST" });
+    $("searchInfo").textContent = "نتایج جاری پاک شد. بانک‌های ذخیره‌شده قبلی باقی می‌مانند.";
+    $("featuredTopics").innerHTML = '<div class="empty">نتیجه جاری پاک شده است.</div>';
+    $("topicList").innerHTML = '<div class="empty">نتیجه جاری پاک شده است.</div>';
+    $("postList").innerHTML = '<div class="empty">نتیجه جاری پاک شده است.</div>';
+    await refreshStatus();
+    toast("نتایج جاری پاک شد.", "success");
+  } catch (error) { toast(error.message, "error"); }
 }
 function bindEvents() {
-  document.querySelectorAll(".nav [data-page]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.page)));
-  document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>setPage(b.dataset.go)));
-  $("add")?.addEventListener("click",()=>$("modal").style.display="flex");
-  $("cancel")?.addEventListener("click",()=>$("modal").style.display="none");
-  $("saveChannel")?.addEventListener("click",addChannel);
-  $("sourceList")?.addEventListener("click",e=>{const b=e.target.closest("[data-delete-channel]");if(b)deleteChannel(b.dataset.deleteChannel);});
-  $("sendCode")?.addEventListener("click",sendLoginCode);
-  $("verify")?.addEventListener("click",verifyLoginCode);
-  $("check")?.addEventListener("click",checkTelegram);
-  $("logout")?.addEventListener("click",logoutTelegram);
-  $("start")?.addEventListener("click",()=>monitorAction("start"));
-  $("stop")?.addEventListener("click",()=>monitorAction("stop"));
-  $("poll")?.addEventListener("click",()=>monitorAction("poll"));
-  $("export")?.addEventListener("click",()=>{window.location.href="/api/export.csv";});
-  $("pd")?.addEventListener("change",loadPosts);
-  $("td")?.addEventListener("change",loadTopics);
-  $("pq")?.addEventListener("input",()=>{clearTimeout(state.postTimer);state.postTimer=setTimeout(loadPosts,300);});
-  $("tq")?.addEventListener("input",()=>{clearTimeout(state.topicTimer);state.topicTimer=setTimeout(loadTopics,300);});
+  document.querySelectorAll(".nav [data-page]").forEach(button => button.addEventListener("click", () => setPage(button.dataset.page)));
+  document.querySelectorAll("[data-go]").forEach(button => button.addEventListener("click", () => setPage(button.dataset.go)));
+  $("searchBtn").addEventListener("click", runSearch);
+  $("saveBankBtn").addEventListener("click", saveBank);
+  $("saveBankPageBtn").addEventListener("click", saveBank);
+  $("clearBtn").addEventListener("click", clearSearch);
+  $("topicThreshold").addEventListener("change", loadTopics);
+  $("topicQuery").addEventListener("input", () => {
+    clearTimeout(state.topicTimer);
+    state.topicTimer = setTimeout(loadTopics, 350);
+  });
+  $("postQuery").addEventListener("input", () => {
+    clearTimeout(state.postTimer);
+    state.postTimer = setTimeout(loadPosts, 350);
+  });
+  $("exportCsv").addEventListener("click", () => { window.location.href = "/api/export.csv"; });
+
+  $("add").addEventListener("click", () => $("sourceModal").classList.add("show"));
+  $("cancel").addEventListener("click", () => $("sourceModal").classList.remove("show"));
+  $("cancel2").addEventListener("click", () => $("sourceModal").classList.remove("show"));
+  $("saveChannel").addEventListener("click", addChannel);
+  $("sourceList").addEventListener("click", event => {
+    const button = event.target.closest("[data-delete-channel]");
+    if (button) deleteChannel(button.dataset.deleteChannel);
+  });
+
+  $("sendCode").addEventListener("click", telegramSendCode);
+  $("verify").addEventListener("click", telegramVerify);
+  $("check").addEventListener("click", telegramCheck);
+  $("logout").addEventListener("click", telegramLogout);
+
+  $("loadBankBtn").addEventListener("click", () => $("bankFile").click());
+  $("bankFile").addEventListener("change", event => loadBankFile(event.target.files[0]));
+
+  document.body.addEventListener("click", event => {
+    const mediaButton = event.target.closest("[data-media-url]");
+    if (mediaButton) {
+      openLightbox(mediaButton.dataset.mediaUrl, mediaButton.dataset.mediaType,
+        mediaButton.dataset.mediaTitle, mediaButton.dataset.sourceUrl);
+      return;
+    }
+    const reportButton = event.target.closest("[data-report-index]");
+    if (reportButton) {
+      reportTopic(reportButton.dataset.reportIndex, reportButton.dataset.reportMin);
+      return;
+    }
+    const copyButton = event.target.closest("[data-copy-topic]");
+    if (copyButton) copyTopic(copyButton.dataset.copyTopic);
+  });
+
+  $("closeLightbox").addEventListener("click", closeLightbox);
+  $("lightbox").addEventListener("click", event => { if (event.target === $("lightbox")) closeLightbox(); });
+  document.addEventListener("keydown", event => { if (event.key === "Escape") closeLightbox(); });
 }
 async function initialize() {
-  bindEvents(); await refreshDashboard();
-  state.refreshTimer=setInterval(refreshDashboard,15000);
+  initDateRange();
+  bindEvents();
+  await refreshStatus();
+  await Promise.all([loadSources(), loadTopics(), loadPosts()]);
+  setInterval(refreshStatus, 15000);
 }
-document.addEventListener("DOMContentLoaded",initialize);
+document.addEventListener("DOMContentLoaded", initialize);
