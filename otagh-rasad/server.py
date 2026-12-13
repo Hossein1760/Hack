@@ -197,16 +197,7 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
             first = source_posts[0]
             title = first.get("channel_title") or first.get("channel_username") or "کانال بدون نام"
             shown_posts = []
-            for item in source_posts[:5]:
-                shown_posts.append({
-                    "text": item.get("text") or "",
-                    "published_at": item.get("published_at"),
-                    "link": item.get("link"),
-                    "media_type": item.get("media_type"),
-                    "media_url": media_url_for(item),
-                    "media_size": int(item.get("media_size") or 0),
-                    "views": int(item.get("views") or 0)
-                })
+            for item in source_posts:
                 if item.get("media_path") and media_url_for(item):
                     media_candidates.append({
                         "url": media_url_for(item),
@@ -217,6 +208,16 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
                         "views": int(item.get("views") or 0),
                         "link": item.get("link")
                     })
+            for item in source_posts[:5]:
+                shown_posts.append({
+                    "text": item.get("text") or "",
+                    "published_at": item.get("published_at"),
+                    "link": item.get("link"),
+                    "media_type": item.get("media_type"),
+                    "media_url": media_url_for(item),
+                    "media_size": int(item.get("media_size") or 0),
+                    "views": int(item.get("views") or 0)
+                })
             sources.append({
                 "key": key,
                 "title": title,
