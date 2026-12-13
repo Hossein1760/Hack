@@ -163,22 +163,65 @@ async function runSearch() {
   state.busy = true;
   $("searchBtn").disabled = true;
   $("searchProgress").style.display = "block";
+  $("topicThreshold").value = String($("minChannels").value || 2);
+  setPage("topics");
   $("searchInfo").textContent = "در حال ارتباط با تلگرام و بررسی کانال‌ها…";
+  $("topicList").innerHTML = '<div class="empty">در حال دریافت پیام‌ها؛ سوژه‌های مشترک به‌محض شناسایی نمایش داده می‌شوند.</div>';
   try {
-    const result = await api("/api/search", { method:"POST", body:JSON.stringify({
-      start_date:start,
-      end_date:end,
-      min_channels:Number($("minChannels").value || 2),
-      max_per_channel:Number($("maxPerChannel").value || 500),
-      tz_offset_minutes:new Date(start + "T00:00:00").getTimezoneOffset()
-    })});
-    state.currentMeta = result.search_meta || {};
-    searchSummary(result);
-    $("topicThreshold").value = String($("minChannels").value);
+    const response = await fetch("/api/search", {
+      method:"POST", cache:"no-store",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        start_date:start, end_date:end,
+        min_channels:Number($("minChannels").value || 2),
+        max_per_channel:Number($("maxPerChannel").value || 500),
+        tz_offset_minutes:new Date(start + "T00:00:00").getTimezoneOffset()
+      })
+    });
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({}));
+      throw new Error(problem.detail || problem.message || ("خطای سرور " + response.status));
+    }
+    if (!response.body) throw new Error("مرورگر امکان دریافت زنده نتایج را فراهم نکرد.");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "", finalResult = null;
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, {stream:true});
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (event.type === "started") {
+          state.currentMeta = event.search_meta || {};
+          $("searchInfo").textContent = "جست‌وجو آغاز شد؛ نتایج به‌تدریج نمایش داده می‌شوند.";
+        } else if (event.type === "progress") {
+          state.currentMeta = event.search_meta || {};
+          const progressText = "بررسی " + Number(event.completed_channels).toLocaleString("fa-IR") +
+            " از " + Number(event.channel_count).toLocaleString("fa-IR") + " کانال · " +
+            Number(event.post_count).toLocaleString("fa-IR") + " پیام · " +
+            Number(event.topic_count).toLocaleString("fa-IR") + " سوژه مشترک";
+          $("searchInfo").textContent = progressText +
+            (event.last_channel ? " · آخرین منبع: " + event.last_channel : "");
+          await Promise.all([loadTopics(), loadPosts()]);
+        } else if (event.type === "complete") {
+          finalResult = event;
+        }
+      }
+    }
+    if (buffer.trim()) {
+      const event = JSON.parse(buffer);
+      if (event.type === "complete") finalResult = event;
+    }
+    if (!finalResult) throw new Error("ارتباط جست‌وجوی زنده پیش از دریافت نتیجه نهایی قطع شد.");
+    state.currentMeta = finalResult.search_meta || {};
+    searchSummary(finalResult);
     await refreshStatus();
     await Promise.all([loadTopics(), loadPosts()]);
     toast("جست‌وجو کامل شد.", "success");
-    setPage("topics");
   } catch (error) {
     $("searchInfo").textContent = error.message;
     toast(error.message, "error");
