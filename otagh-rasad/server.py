@@ -123,44 +123,139 @@ def initialize_database() -> None:
         con.execute("CREATE INDEX IF NOT EXISTS idx_posts_published ON posts(published_at)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_posts_channel ON posts(channel_id)")
 
+def normalize_text(value: str) -> str:
+    value = (value or "").replace("\u200c", " ").replace("\u200f", " ").replace("\u200e", " ")
+    value = value.translate(str.maketrans({"ي":"ی","ك":"ک","ۀ":"ه","ة":"ه","ؤ":"و","إ":"ا","أ":"ا","آ":"ا"}))
+    value = re.sub(r"[\u064b-\u065f\u0670]", "", value)
+    return " ".join(value.lower().split())
+
 def tokenize(text: str) -> set[str]:
-    words = re.findall(r"[\w\u0600-\u06FF]{3,}", (text or "").lower())
-    stop = {"برای","اینکه","است","بود","شد","کرد","دارد","هست","اما","اگر","همین","روی","بعد","قبل","باید","شود","می‌شود","خواهد","اعلام","گفت","گفته","کرده","از","به","در","با","که","را","و","یا","تا","یک","آن","این"}
+    value = normalize_text(text)
+    words = re.findall(r"[\w\u0600-\u06FF]{3,}", value)
+    stop = {
+        "برای","اینکه","است","بود","شد","کرد","دارد","هست","اما","اگر","همین","روی","بعد","قبل",
+        "باید","شود","می‌شود","خواهد","اعلام","گفت","گفته","کرده","از","به","در","با","که","را",
+        "و","یا","تا","یک","آن","این","های","هایی","شود","کردند","کرده‌اند","می‌کند","می‌شوند",
+        "خبر","گزارش","تصویر","ویدیو","امروز","دیروز","شبکه","کانال","منابع","گفتگو","گفت‌وگو"
+    }
     return {w for w in words if w not in stop}
 
 def similarity(a: str, b: str) -> float:
     x, y = tokenize(a), tokenize(b)
-    return len(x & y) / max(1, len(x | y))
+    if not x or not y:
+        return 0.0
+    common = len(x & y)
+    union = len(x | y)
+    containment = common / max(1, min(len(x), len(y)))
+    jaccard = common / max(1, union)
+    return 0.58 * jaccard + 0.42 * containment
 
-def build_topics(rows: list[dict]) -> list[dict]:
-    clusters = []
-    for row in rows:
-        text = " ".join((row.get("text") or "").replace("\u200c", " ").split())
-        if not text:
+def media_url_for(row: dict) -> str | None:
+    name = row.get("media_path")
+    if not name:
+        return None
+    bank_id = row.get("bank_id")
+    if bank_id:
+        return "/bank-media/" + str(bank_id) + "/" + quote(Path(name).name)
+    return "/media/" + quote(Path(name).name)
+
+def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
+    clusters: list[dict] = []
+    ordered = sorted(rows, key=lambda x: x.get("published_at", ""), reverse=True)
+    for row in ordered:
+        text = normalize_text(row.get("text") or "")
+        if len(tokenize(text)) < 2:
             continue
         best, best_score = None, 0.0
         for group in clusters:
-            score = max(similarity(text, sample) for sample in group["samples"][:5])
+            score = max((similarity(text, sample) for sample in group["samples"][-8:]), default=0.0)
             if score > best_score:
                 best, best_score = group, score
-        if best is not None and best_score >= 0.28:
+        if best is not None and best_score >= 0.23:
             best["rows"].append(row)
-            if len(best["samples"]) < 5:
-                best["samples"].append(text)
+            best["samples"].append(text)
+            best["samples"] = best["samples"][-12:]
         else:
             clusters.append({"rows":[row], "samples":[text]})
+
     result = []
     for group in clusters:
         items = group["rows"]
-        channels = sorted({r.get("channel_title") or r.get("channel_username") for r in items})
-        sample = max((r.get("text") or "" for r in items), key=len, default="")
-        media = [{"url":"/media/"+quote(r["media_path"]), "type":r.get("media_type")} for r in items if r.get("media_path")]
-        result.append({"title":sample[:120] + ("…" if len(sample)>120 else ""),
-                       "sample":sample[:350], "channel_count":len(channels),
-                       "post_count":len(items), "channels":channels,
-                       "newest":max((r.get("published_at","") for r in items), default=""),
-                       "media":media[:3]})
-    return sorted(result, key=lambda x:(x["channel_count"],x["post_count"],x["newest"]), reverse=True)
+        by_channel: dict[str, list[dict]] = {}
+        for row in items:
+            key = str(row.get("channel_id") or row.get("channel_username") or row.get("channel_title") or "unknown")
+            by_channel.setdefault(key, []).append(row)
+        if len(by_channel) < max(2, int(min_channels or 2)):
+            continue
+
+        sources = []
+        media_candidates = []
+        for key, source_posts in by_channel.items():
+            source_posts.sort(key=lambda x: x.get("published_at", ""), reverse=True)
+            first = source_posts[0]
+            title = first.get("channel_title") or first.get("channel_username") or "کانال بدون نام"
+            shown_posts = []
+            for item in source_posts[:5]:
+                shown_posts.append({
+                    "text": item.get("text") or "",
+                    "published_at": item.get("published_at"),
+                    "link": item.get("link"),
+                    "media_type": item.get("media_type"),
+                    "media_url": media_url_for(item),
+                    "media_size": int(item.get("media_size") or 0)
+                })
+                if item.get("media_path") and media_url_for(item):
+                    media_candidates.append({
+                        "url": media_url_for(item),
+                        "type": item.get("media_type") or "image",
+                        "channel": title,
+                        "published_at": item.get("published_at"),
+                        "size": int(item.get("media_size") or 0),
+                        "link": item.get("link")
+                    })
+            sources.append({
+                "key": key,
+                "title": title,
+                "username": first.get("channel_username"),
+                "post_count": len(source_posts),
+                "newest": first.get("published_at"),
+                "items": shown_posts
+            })
+
+        sources.sort(key=lambda x: x.get("newest") or "", reverse=True)
+        media_candidates.sort(key=lambda x:(x.get("size", 0), x.get("type") == "video"), reverse=True)
+        unique_media = []
+        seen_media = set()
+        for item in media_candidates:
+            marker = (item["url"], item["channel"])
+            if marker in seen_media:
+                continue
+            seen_media.add(marker)
+            unique_media.append(item)
+            if len(unique_media) >= 5:
+                break
+
+        sample_row = max(items, key=lambda x:len(x.get("text") or ""))
+        sample = sample_row.get("text") or ""
+        first_line = next((line.strip(" •▪️🔹\t") for line in sample.splitlines() if line.strip()), sample)
+        title = first_line[:115] + ("…" if len(first_line) > 115 else "")
+        result.append({
+            "title": title,
+            "sample": sample[:500],
+            "channel_count": len(by_channel),
+            "post_count": len(items),
+            "channels": [x["title"] for x in sources],
+            "sources": sources,
+            "newest": max((x.get("published_at", "") for x in items), default=""),
+            "oldest": min((x.get("published_at", "") for x in items), default=""),
+            "media": unique_media,
+            "representative_media": unique_media[0] if unique_media else None
+        })
+
+    result.sort(key=lambda x:(x["channel_count"], x["post_count"], x["newest"]), reverse=True)
+    for index, topic in enumerate(result):
+        topic["id"] = index
+    return result
 
 def normalize_channel(value: str) -> str:
     v = (value or "").strip()
