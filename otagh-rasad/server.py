@@ -18,10 +18,10 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from telethon import TelegramClient
-from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError
+from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError, FloodWaitError
 from telethon.tl.types import Channel
 
-APP_VERSION = "7.2.0"
+APP_VERSION = "7.3.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -482,7 +482,7 @@ async def scan_channel_for_range(tg: TelegramClient, row: dict, start_dt: dateti
         raise ValueError("این منبع کانال عمومی قابل مشاهده نیست.")
     found = []
     media_download_count = 0
-    async for msg in tg.iter_messages(entity, offset_date=end_dt + timedelta(seconds=1), limit=limit, wait_time=0):
+    async for msg in tg.iter_messages(entity, offset_date=end_dt + timedelta(seconds=1), limit=limit, wait_time=1):
         if not msg or not msg.id:
             continue
         published_dt = msg.date.astimezone(timezone.utc) if msg.date else utc_now()
@@ -546,56 +546,90 @@ async def run_search(body: SearchRequest):
     if not channels:
         raise HTTPException(400, "هنوز کانالی در مدیریت منابع ثبت نشده است.")
     start_dt, end_dt = parse_search_dates(body)
-    async with search_lock:
-        current_search = []
-        search_meta = {}
-        clear_unsaved_search_media()
-        errors = []
-        semaphore = asyncio.Semaphore(3)
-        async def scan_one(row):
-            async with semaphore:
-                try:
-                    items = await asyncio.wait_for(
-                        scan_channel_for_range(tg, row, start_dt, end_dt, min(body.max_per_channel, 500)),
-                        timeout=120
-                    )
-                    return row, items, None
-                except Exception as exc:
-                    logging.exception("Date range search failed for %s", row["username"])
-                    return row, [], exc
-        results = await asyncio.gather(*(scan_one(row) for row in channels))
-        for row, items, error in results:
-            current_search.extend(items)
-            if error is not None:
-                message = str(error).strip() or error.__class__.__name__
-                if isinstance(error, asyncio.TimeoutError):
-                    message = "مهلت بررسی این کانال تمام شد؛ برای جلوگیری از توقف کل جست‌وجو رد شد."
-                errors.append({"channel": row["username"], "error": message[:180]})
-                with db() as con:
-                    con.execute("UPDATE channels SET accessible=0,status=? WHERE id=?",
-                                ("خطا: " + message[:120], row["id"]))
-        current_search.sort(key=lambda x:x.get("published_at", ""), reverse=True)
-        search_meta = {
-            "start_date": body.start_date,
-            "end_date": body.end_date,
-            "min_channels": body.min_channels,
-            "tz_offset_minutes": body.tz_offset_minutes,
-            "scanned_channels": len(channels),
-            "successful_channels": len(channels) - len(errors),
-            "searched_at": now_iso(),
-            "errors": errors
-        }
-    topics_found = build_topics(current_search, body.min_channels)
-    return {
-        "ok": True,
-        "message": str(len(current_search)) + " پیام در بازه انتخابی دریافت شد؛ " + str(len(topics_found)) + " سوژه مشترک شناسایی شد.",
-        "post_count": len(current_search),
-        "topic_count": len(topics_found),
-        "channel_count": len(channels),
-        "errors": errors,
-        "search_meta": search_meta
-    }
 
+    async def event_stream():
+        global current_search, search_meta
+        async with search_lock:
+            current_search = []
+            errors = []
+            completed = 0
+            successful = 0
+            clear_unsaved_search_media()
+            search_meta = {
+                "start_date": body.start_date, "end_date": body.end_date,
+                "min_channels": body.min_channels, "tz_offset_minutes": body.tz_offset_minutes,
+                "scanned_channels": len(channels), "successful_channels": 0,
+                "completed_channels": 0, "searched_at": now_iso(), "errors": []
+            }
+            yield json.dumps({"type":"started","channel_count":len(channels),"search_meta":search_meta}, ensure_ascii=False) + "\\n"
+
+            semaphore = asyncio.Semaphore(2)
+            async def scan_one(row):
+                async with semaphore:
+                    attempts = 0
+                    while True:
+                        try:
+                            items = await asyncio.wait_for(
+                                scan_channel_for_range(tg, row, start_dt, end_dt, min(body.max_per_channel, 500)),
+                                timeout=240
+                            )
+                            return row, items, None
+                        except FloodWaitError as exc:
+                            if attempts >= 1:
+                                return row, [], exc
+                            attempts += 1
+                            delay = min(max(int(getattr(exc, "seconds", 1)) + 2, 2), 180)
+                            logging.warning("Telegram FloodWait for %s: sleeping %s seconds", row["username"], delay)
+                            await asyncio.sleep(delay)
+                        except Exception as exc:
+                            logging.exception("Date range search failed for %s", row["username"])
+                            return row, [], exc
+
+            tasks = [asyncio.create_task(scan_one(row)) for row in channels]
+            for completed_task in asyncio.as_completed(tasks):
+                row, items, error = await completed_task
+                completed += 1
+                current_search.extend(items)
+                current_search.sort(key=lambda x:x.get("published_at", ""), reverse=True)
+                if error is None:
+                    successful += 1
+                    with db() as con:
+                        con.execute("UPDATE channels SET accessible=1,status='دسترسی تأیید شد' WHERE id=?", (row["id"],))
+                else:
+                    message = str(error).strip() or error.__class__.__name__
+                    if isinstance(error, asyncio.TimeoutError):
+                        message = "بررسی این کانال بیش از چهار دقیقه طول کشید."
+                    elif isinstance(error, FloodWaitError):
+                        message = "تلگرام برای این کانال محدودیت موقت درخواست اعمال کرد؛ بعداً دوباره تلاش کن."
+                    errors.append({"channel":row["username"],"error":message[:180]})
+                    with db() as con:
+                        con.execute("UPDATE channels SET accessible=0,status=? WHERE id=?",
+                                    ("خطا: " + message[:120], row["id"]))
+                topics_found = build_topics(current_search, body.min_channels)
+                search_meta.update({
+                    "completed_channels":completed, "successful_channels":successful,
+                    "errors":list(errors), "searched_at":now_iso()
+                })
+                yield json.dumps({
+                    "type":"progress", "completed_channels":completed,
+                    "channel_count":len(channels), "successful_channels":successful,
+                    "post_count":len(current_search), "topic_count":len(topics_found),
+                    "topics":topics_found, "errors":errors, "search_meta":search_meta,
+                    "last_channel":row["username"]
+                }, ensure_ascii=False) + "\\n"
+
+            search_meta["finished_at"] = now_iso()
+            final_topics = build_topics(current_search, body.min_channels)
+            yield json.dumps({
+                "type":"complete", "ok":True,
+                "message":str(len(current_search)) + " پیام دریافت شد؛ " + str(len(final_topics)) + " سوژه مشترک شناسایی شد.",
+                "post_count":len(current_search), "topic_count":len(final_topics),
+                "channel_count":len(channels), "errors":errors,
+                "search_meta":search_meta
+            }, ensure_ascii=False) + "\\n"
+
+    return StreamingResponse(event_stream(), media_type="application/x-ndjson",
+        headers={"Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"})
 @app.post("/api/tg/send-code")
 
 async def send_code(body:TelegramSetup):
