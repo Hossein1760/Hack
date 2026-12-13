@@ -893,6 +893,21 @@ def add_report_numbered_paragraph(document, number: int, text: str):
     set_paragraph_rtl(paragraph)
     return paragraph
 
+def add_report_bullet(document, text: str):
+    paragraph = document.add_paragraph()
+    p_pr = paragraph._p.get_or_add_pPr()
+    num_pr = OxmlElement("w:numPr")
+    level = OxmlElement("w:ilvl")
+    level.set(qn("w:val"), "0")
+    num_id = OxmlElement("w:numId")
+    num_id.set(qn("w:val"), "1")
+    num_pr.append(level)
+    num_pr.append(num_id)
+    p_pr.append(num_pr)
+    paragraph.add_run(str(text or ""))
+    set_paragraph_rtl(paragraph)
+    return paragraph
+
 def build_topic_docx(topic: dict, meta: dict) -> bytes:
     document = Document()
     section = document.sections[0]
@@ -972,7 +987,7 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
 
     buzz = document.add_heading("حواشی و شایعات در فضای مجازی", level=2)
     set_paragraph_rtl(buzz)
-    add_report_paragraph(document, "موارد زیر تفاوت در زاویه پرداخت یا نکات برجسته‌شده در پیام‌های منابع منتخب را نشان می‌دهد. انتساب هر روایت به کانال منتشرکننده حفظ شده است.")
+    add_report_paragraph(document, "روایت‌ها و برجسته‌سازی‌های رسانه‌ای")
     seen = set()
     for source in sources:
         for item in source.get("items", [])[:3]:
@@ -983,7 +998,7 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
             if fingerprint in seen:
                 continue
             seen.add(fingerprint)
-            add_report_paragraph(document, (source.get("title") or "کانال") + ": " + excerpt[:700], "List Bullet")
+            add_report_bullet(document, (source.get("title") or "کانال") + ": " + excerpt[:700])
 
     scenarios = document.add_heading("سناریو های احتمالی از ادامه روند سوژه", level=2)
     set_paragraph_rtl(scenarios)
