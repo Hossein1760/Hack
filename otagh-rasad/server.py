@@ -113,7 +113,7 @@ def initialize_database() -> None:
         con.execute("CREATE INDEX IF NOT EXISTS idx_posts_channel ON posts(channel_id)")
 
 def tokenize(text: str) -> set[str]:
-    words = re.findall(r"[\\w\\u0600-\\u06FF]{3,}", (text or "").lower())
+    words = re.findall(r"[\w\u0600-\u06FF]{3,}", (text or "").lower())
     stop = {"برای","اینکه","است","بود","شد","کرد","دارد","هست","اما","اگر","همین","روی","بعد","قبل","باید","شود","می‌شود","خواهد","اعلام","گفت","گفته","کرده","از","به","در","با","که","را","و","یا","تا","یک","آن","این"}
     return {w for w in words if w not in stop}
 
@@ -153,7 +153,7 @@ def build_topics(rows: list[dict]) -> list[dict]:
 
 def normalize_channel(value: str) -> str:
     v = (value or "").strip()
-    v = re.sub(r"^https?://(?:www\\.)?t\\.me/", "", v, flags=re.I)
+    v = re.sub(r"^https?://(?:www\.)?t\.me/", "", v, flags=re.I)
     v = v.strip("/").split("?")[0].lstrip("@")
     if not re.fullmatch(r"[A-Za-z0-9_]{5,64}", v):
         raise HTTPException(400, "شناسه کانال عمومی معتبر نیست.")
@@ -266,6 +266,9 @@ async def lifespan(app: FastAPI):
     monitoring = False
     if client and client.is_connected():
         await client.disconnect()
+
+USER_DIR.mkdir(parents=True, exist_ok=True)
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Otagh Rasad Tabyeen", version=APP_VERSION, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
