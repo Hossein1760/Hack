@@ -71,6 +71,7 @@ class TopicTests(unittest.TestCase):
             self.assertIn("مواضع رسانه‌ها و کانال‌های خبری", xml)
             self.assertIn("حواشی و شایعات در فضای مجازی", xml)
             self.assertIn("سناریو های احتمالی از ادامه روند سوژه", xml)
+            self.assertIn("w:numPr", xml)
 
     def test_report_embeds_media_from_the_selected_topic(self):
         server.MEDIA_DIR.mkdir(parents=True, exist_ok=True)
