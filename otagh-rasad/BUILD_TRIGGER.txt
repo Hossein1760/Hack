@@ -1,0 +1,1 @@
+Build diagnostics update: capture EXE stdout/stderr and verify HTTP root, API health, Doran font, and app.js responses.
