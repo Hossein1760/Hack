@@ -871,6 +871,13 @@ def add_report_paragraph(document, text: str, style: str | None = None):
     set_paragraph_rtl(paragraph)
     return paragraph
 
+def add_report_numbered_paragraph(document, number: int, text: str):
+    paragraph = document.add_paragraph()
+    paragraph.add_run(fa_digits(f"{number:02d}"))
+    paragraph.add_run(" | " + str(text or ""))
+    set_paragraph_rtl(paragraph)
+    return paragraph
+
 def build_topic_docx(topic: dict, meta: dict) -> bytes:
     document = Document()
     section = document.sections[0]
@@ -933,7 +940,7 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
         except Exception:
             stamp = published
         excerpt = (item.get("text") or "پیام رسانه‌ای بدون متن").strip()
-        add_report_paragraph(document, fa_digits(f"{index:02d}") + " | " + stamp + " | " + channel_name + " | " + excerpt[:650])
+        add_report_numbered_paragraph(document, index, stamp + " | " + channel_name + " | " + excerpt[:650])
 
     voices = document.add_heading("مواضع رسانه‌ها و کانال‌های خبری", level=2)
     set_paragraph_rtl(voices)
@@ -965,9 +972,9 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
     scenarios = document.add_heading("سناریو های احتمالی از ادامه روند سوژه", level=2)
     set_paragraph_rtl(scenarios)
     add_report_paragraph(document, "این بخش برآورد تحلیلی و مشروط است و نباید به‌عنوان خبر یا پیش‌بینی قطعی خوانده شود.")
-    add_report_paragraph(document, fa_digits("01") + " | تداوم بازتاب: در صورت انتشار اطلاعات تازه یا واکنش رسمی، موضوع می‌تواند در همان کانال‌ها یا منابع دیگر دوباره برجسته شود.")
-    add_report_paragraph(document, fa_digits("02") + " | رقابت روایت‌ها: اگر منابع با ارزیابی‌های متفاوت به موضوع بپردازند، محور اختلاف روایت‌ها ممکن است از اصل رویداد به تفسیر پیامدهای آن منتقل شود.")
-    add_report_paragraph(document, fa_digits("03") + " | فروکش بازتاب: اگر خبر تکمیلی یا واکنش تازه‌ای منتشر نشود، احتمال دارد تکرار موضوع در منابع منتخب کاهش یابد.")
+    add_report_numbered_paragraph(document, 1, "تداوم بازتاب: در صورت انتشار اطلاعات تازه یا واکنش رسمی، موضوع می‌تواند در همان کانال‌ها یا منابع دیگر دوباره برجسته شود.")
+    add_report_numbered_paragraph(document, 2, "رقابت روایت‌ها: اگر منابع با ارزیابی‌های متفاوت به موضوع بپردازند، محور اختلاف روایت‌ها ممکن است از اصل رویداد به تفسیر پیامدهای آن منتقل شود.")
+    add_report_numbered_paragraph(document, 3, "فروکش بازتاب: اگر خبر تکمیلی یا واکنش تازه‌ای منتشر نشود، احتمال دارد تکرار موضوع در منابع منتخب کاهش یابد.")
 
     add_report_paragraph(document, "روش گردآوری: پیام‌های کانال‌های ثبت‌شده در بازه انتخابی کاربر. معیار شناسایی سوژه مشترک، شباهت متنی و تکرار در دست‌کم دو کانال مستقل است. این معیار معادل آمار بازدید یا وایرال‌شدن قطعی نیست.")
     output = io.BytesIO()
