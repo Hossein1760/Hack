@@ -509,7 +509,7 @@ async def scan_channel_for_range(tg: TelegramClient, row: dict, start_dt: dateti
                 target = MEDIA_DIR / ("search_" + safe + "_" + str(msg.id) + ext)
                 try:
                     if not target.exists():
-                        await tg.download_media(msg, file=str(target))
+                        await asyncio.wait_for(tg.download_media(msg, file=str(target)), timeout=12)
                     if target.exists():
                         saved_path = target.name
                         media_download_count += 1
@@ -551,15 +551,29 @@ async def run_search(body: SearchRequest):
         search_meta = {}
         clear_unsaved_search_media()
         errors = []
-        for row in channels:
-            try:
-                current_search.extend(await scan_channel_for_range(tg, row, start_dt, end_dt, body.max_per_channel))
-            except Exception as exc:
-                logging.exception("Date range search failed for %s", row["username"])
-                errors.append({"channel": row["username"], "error": str(exc)[:180]})
+        semaphore = asyncio.Semaphore(4)
+        async def scan_one(row):
+            async with semaphore:
+                try:
+                    items = await asyncio.wait_for(
+                        scan_channel_for_range(tg, row, start_dt, end_dt, min(body.max_per_channel, 500)),
+                        timeout=75
+                    )
+                    return row, items, None
+                except Exception as exc:
+                    logging.exception("Date range search failed for %s", row["username"])
+                    return row, [], exc
+        results = await asyncio.gather(*(scan_one(row) for row in channels))
+        for row, items, error in results:
+            current_search.extend(items)
+            if error is not None:
+                message = str(error).strip() or error.__class__.__name__
+                if isinstance(error, asyncio.TimeoutError):
+                    message = "مهلت بررسی این کانال تمام شد؛ برای جلوگیری از توقف کل جست‌وجو رد شد."
+                errors.append({"channel": row["username"], "error": message[:180]})
                 with db() as con:
                     con.execute("UPDATE channels SET accessible=0,status=? WHERE id=?",
-                                ("خطا: " + str(exc)[:120], row["id"]))
+                                ("خطا: " + message[:120], row["id"]))
         current_search.sort(key=lambda x:x.get("published_at", ""), reverse=True)
         search_meta = {
             "start_date": body.start_date,
