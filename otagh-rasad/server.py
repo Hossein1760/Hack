@@ -1,0 +1,474 @@
+from __future__ import annotations
+
+import asyncio, csv, ctypes, io, json, logging, os, re, sqlite3, sys, threading, webbrowser
+from ctypes import wintypes
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from telethon import TelegramClient
+from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError
+from telethon.tl.types import Channel
+
+APP_VERSION = "6.0.0"
+if getattr(sys, "frozen", False):
+    RESOURCE_DIR = Path(sys._MEIPASS)
+    USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
+else:
+    RESOURCE_DIR = Path(__file__).resolve().parent
+    USER_DIR = RESOURCE_DIR / "data"
+
+STATIC_DIR = RESOURCE_DIR / "static"
+INDEX_FILE = RESOURCE_DIR / "index.html"
+MEDIA_DIR = USER_DIR / "media"
+DB_FILE = USER_DIR / "rasad.db"
+SESSION_FILE = USER_DIR / "telegram_user"
+CONFIG_FILE = USER_DIR / "telegram_config.dpapi"
+POLL_SECONDS = 120
+MAX_MEDIA_BYTES = 20 * 1024 * 1024
+
+api_id: int | None = None
+api_hash: str | None = None
+phone_number: str | None = None
+client: TelegramClient | None = None
+pending_code_hash: str | None = None
+monitoring = False
+monitor_task: asyncio.Task | None = None
+last_poll: str | None = None
+poll_lock = asyncio.Lock()
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+def now_iso() -> str:
+    return utc_now().isoformat()
+
+def db():
+    con = sqlite3.connect(DB_FILE, timeout=30)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+def dpapi_transform(payload: bytes, protect: bool) -> bytes:
+    if os.name != "nt":
+        prefix = b"DEV-PLAINTEXT\\0"
+        return prefix + payload if protect else payload.removeprefix(prefix)
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_ubyte))]
+    raw = ctypes.create_string_buffer(payload)
+    source = DATA_BLOB(len(payload), ctypes.cast(raw, ctypes.POINTER(ctypes.c_ubyte)))
+    target = DATA_BLOB()
+    crypt32 = ctypes.windll.crypt32
+    if protect:
+        ok = crypt32.CryptProtectData(ctypes.byref(source), ctypes.c_wchar_p("Otagh Rasad Tabyeen"), None, None, None, 0, ctypes.byref(target))
+    else:
+        ok = crypt32.CryptUnprotectData(ctypes.byref(source), None, None, None, None, 0, ctypes.byref(target))
+    if not ok:
+        raise OSError("Windows DPAPI could not encrypt/decrypt local credentials")
+    try:
+        return ctypes.string_at(target.pbData, target.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(target.pbData)
+
+def save_config() -> None:
+    USER_DIR.mkdir(parents=True, exist_ok=True)
+    raw = json.dumps({"api_id": api_id, "api_hash": api_hash, "phone": phone_number}, ensure_ascii=False).encode("utf-8")
+    CONFIG_FILE.write_bytes(dpapi_transform(raw, True))
+
+def load_config() -> None:
+    global api_id, api_hash, phone_number
+    if not CONFIG_FILE.exists():
+        return
+    try:
+        data = json.loads(dpapi_transform(CONFIG_FILE.read_bytes(), False).decode("utf-8"))
+        api_id, api_hash, phone_number = int(data["api_id"]), str(data["api_hash"]), str(data["phone"])
+    except Exception:
+        logging.exception("Could not read encrypted configuration")
+
+def initialize_database() -> None:
+    USER_DIR.mkdir(parents=True, exist_ok=True)
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    load_config()
+    with db() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS channels(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL, title TEXT, entity_id TEXT,
+            last_message_id INTEGER NOT NULL DEFAULT 0,
+            accessible INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'ثبت‌شده',
+            created_at TEXT NOT NULL)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS posts(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+            message_id INTEGER NOT NULL, channel_username TEXT NOT NULL,
+            channel_title TEXT, text TEXT, published_at TEXT NOT NULL,
+            link TEXT NOT NULL, media_type TEXT, media_path TEXT,
+            UNIQUE(channel_id,message_id))""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_posts_published ON posts(published_at)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_posts_channel ON posts(channel_id)")
+
+def tokenize(text: str) -> set[str]:
+    words = re.findall(r"[\\w\\u0600-\\u06FF]{3,}", (text or "").lower())
+    stop = {"برای","اینکه","است","بود","شد","کرد","دارد","هست","اما","اگر","همین","روی","بعد","قبل","باید","شود","می‌شود","خواهد","اعلام","گفت","گفته","کرده","از","به","در","با","که","را","و","یا","تا","یک","آن","این"}
+    return {w for w in words if w not in stop}
+
+def similarity(a: str, b: str) -> float:
+    x, y = tokenize(a), tokenize(b)
+    return len(x & y) / max(1, len(x | y))
+
+def build_topics(rows: list[dict]) -> list[dict]:
+    clusters = []
+    for row in rows:
+        text = " ".join((row.get("text") or "").replace("\u200c", " ").split())
+        if not text:
+            continue
+        best, best_score = None, 0.0
+        for group in clusters:
+            score = max(similarity(text, sample) for sample in group["samples"][:5])
+            if score > best_score:
+                best, best_score = group, score
+        if best is not None and best_score >= 0.28:
+            best["rows"].append(row)
+            if len(best["samples"]) < 5:
+                best["samples"].append(text)
+        else:
+            clusters.append({"rows":[row], "samples":[text]})
+    result = []
+    for group in clusters:
+        items = group["rows"]
+        channels = sorted({r.get("channel_title") or r.get("channel_username") for r in items})
+        sample = max((r.get("text") or "" for r in items), key=len, default="")
+        media = [{"url":"/media/"+quote(r["media_path"]), "type":r.get("media_type")} for r in items if r.get("media_path")]
+        result.append({"title":sample[:120] + ("…" if len(sample)>120 else ""),
+                       "sample":sample[:350], "channel_count":len(channels),
+                       "post_count":len(items), "channels":channels,
+                       "newest":max((r.get("published_at","") for r in items), default=""),
+                       "media":media[:3]})
+    return sorted(result, key=lambda x:(x["channel_count"],x["post_count"],x["newest"]), reverse=True)
+
+def normalize_channel(value: str) -> str:
+    v = (value or "").strip()
+    v = re.sub(r"^https?://(?:www\\.)?t\\.me/", "", v, flags=re.I)
+    v = v.strip("/").split("?")[0].lstrip("@")
+    if not re.fullmatch(r"[A-Za-z0-9_]{5,64}", v):
+        raise HTTPException(400, "شناسه کانال عمومی معتبر نیست.")
+    return v
+
+async def get_client() -> TelegramClient:
+    global client
+    if not api_id or not api_hash:
+        raise HTTPException(400, "ابتدا API ID و API Hash را وارد کن.")
+    if client is None:
+        client = TelegramClient(str(SESSION_FILE), api_id, api_hash)
+    if not client.is_connected():
+        await client.connect()
+    return client
+
+async def fetch_channel(row: dict) -> int:
+    global last_poll
+    tg = await get_client()
+    if not await tg.is_user_authorized():
+        raise HTTPException(401, "حساب تلگرام متصل نیست.")
+    entity = await tg.get_entity(row["username"])
+    if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
+        raise ValueError("این شناسه، کانال عمومی قابل مشاهده نیست.")
+    last_id = int(row["last_message_id"] or 0)
+    if last_id:
+        messages = [m async for m in tg.iter_messages(entity, min_id=last_id, reverse=True, limit=200)]
+    else:
+        messages = [m async for m in tg.iter_messages(entity, limit=50)]
+        messages.sort(key=lambda m:m.id)
+    max_id, inserted = last_id, 0
+    for msg in messages:
+        if not msg or not msg.id:
+            continue
+        max_id = max(max_id, msg.id)
+        text = " ".join((msg.message or "").split())
+        kind, saved_path = None, None
+        mime = getattr(getattr(msg, "file", None), "mime_type", None)
+        if msg.photo:
+            kind = "image"
+        elif mime and mime.startswith("image/"):
+            kind = "image"
+        elif mime and mime.startswith("video/"):
+            kind = "video"
+        file_info = getattr(msg, "file", None)
+        if kind and file_info and (getattr(file_info, "size", 0) or 0) <= MAX_MEDIA_BYTES:
+            ext = getattr(file_info, "ext", None) or (".jpg" if kind=="image" else ".mp4")
+            safe = re.sub(r"[^A-Za-z0-9_-]", "_", row["username"])
+            target = MEDIA_DIR / (safe + "_" + str(msg.id) + ext)
+            try:
+                if not target.exists():
+                    await tg.download_media(msg, file=str(target))
+                if target.exists():
+                    saved_path = target.name
+            except Exception:
+                logging.exception("Media download failed for %s/%s", row["username"], msg.id)
+        published = msg.date.astimezone(timezone.utc).isoformat() if msg.date else now_iso()
+        link = "https://t.me/" + row["username"] + "/" + str(msg.id)
+        with db() as con:
+            cur = con.execute("""INSERT OR IGNORE INTO posts
+                (channel_id,message_id,channel_username,channel_title,text,published_at,link,media_type,media_path)
+                VALUES(?,?,?,?,?,?,?,?,?)""",
+                (row["id"],msg.id,row["username"],getattr(entity,"title",None) or row.get("title"),
+                 text,published,link,kind,saved_path))
+            inserted += cur.rowcount
+    with db() as con:
+        con.execute("UPDATE channels SET last_message_id=?,title=?,entity_id=?,accessible=1,status='فعال' WHERE id=?",
+                    (max_id,getattr(entity,"title",None),str(entity.id),row["id"]))
+    return inserted
+
+async def poll_all() -> int:
+    global last_poll
+    async with poll_lock:
+        tg = await get_client()
+        if not await tg.is_user_authorized():
+            raise HTTPException(401, "حساب تلگرام متصل نیست.")
+        with db() as con:
+            channels = [dict(x) for x in con.execute("SELECT * FROM channels ORDER BY id")]
+        total = 0
+        for row in channels:
+            try:
+                total += await fetch_channel(row)
+            except Exception as exc:
+                logging.exception("Channel polling failed: %s", row["username"])
+                with db() as con:
+                    con.execute("UPDATE channels SET accessible=0,status=? WHERE id=?", ("خطا: "+str(exc)[:140],row["id"]))
+        last_poll = now_iso()
+        return total
+
+async def monitor_loop():
+    global monitoring
+    while monitoring:
+        try:
+            await poll_all()
+        except Exception:
+            logging.exception("Scheduled poll failed")
+        await asyncio.sleep(POLL_SECONDS)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    initialize_database()
+    if api_id and api_hash and SESSION_FILE.with_suffix(".session").exists():
+        try:
+            tg = await get_client()
+            if not await tg.is_user_authorized():
+                await tg.disconnect()
+        except Exception:
+            logging.exception("Automatic Telegram session restore failed")
+    yield
+    global monitoring, client
+    monitoring = False
+    if client and client.is_connected():
+        await client.disconnect()
+
+app = FastAPI(title="Otagh Rasad Tabyeen", version=APP_VERSION, lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/media", StaticFiles(directory=MEDIA_DIR), name="media")
+
+class TelegramSetup(BaseModel):
+    api_id: int
+    api_hash: str = Field(min_length=10)
+    phone: str = Field(min_length=7)
+class VerifyInput(BaseModel):
+    code: str = Field(min_length=3, max_length=12)
+    password: str = ""
+class ChannelInput(BaseModel):
+    input: str
+    name: str = ""
+
+@app.get("/")
+def home():
+    return FileResponse(INDEX_FILE)
+
+@app.get("/api/health")
+def health():
+    return {"ok":True,"version":APP_VERSION}
+
+@app.get("/api/status")
+async def status():
+    connected = bool(client and client.is_connected() and await client.is_user_authorized())
+    with db() as con:
+        channels = con.execute("SELECT COUNT(*) FROM channels").fetchone()[0]
+        posts = con.execute("SELECT COUNT(*) FROM posts").fetchone()[0]
+        rows = [dict(r) for r in con.execute("SELECT * FROM posts ORDER BY published_at DESC LIMIT 600")]
+    return {"connected":connected,"monitoring":monitoring,"channel_count":channels,
+            "post_count":posts,"topic_count":len(build_topics(rows)),"last_poll":last_poll}
+
+@app.post("/api/tg/send-code")
+async def send_code(body:TelegramSetup):
+    global api_id, api_hash, phone_number, pending_code_hash
+    api_id, api_hash, phone_number = body.api_id, body.api_hash.strip(), body.phone.strip()
+    save_config()
+    tg = await get_client()
+    try:
+        sent = await tg.send_code_request(phone_number)
+        pending_code_hash = sent.phone_code_hash
+        return {"ok":True,"message":"کد ورود تلگرام ارسال شد؛ آن را در همین صفحه وارد کن."}
+    except Exception as exc:
+        raise HTTPException(400,"ارسال کد ناموفق بود: "+str(exc)[:180])
+
+@app.post("/api/tg/verify-code")
+async def verify_code(body:VerifyInput):
+    global pending_code_hash
+    if not pending_code_hash or not phone_number:
+        raise HTTPException(400,"ابتدا کد ورود را درخواست کن.")
+    tg = await get_client()
+    try:
+        await tg.sign_in(phone=phone_number,code=body.code.strip(),phone_code_hash=pending_code_hash)
+    except SessionPasswordNeededError:
+        if not body.password:
+            raise HTTPException(400,"رمز دومرحله‌ای تلگرام را وارد کن.")
+        await tg.sign_in(password=body.password)
+    except (PhoneCodeInvalidError,PhoneCodeExpiredError):
+        raise HTTPException(400,"کد ورود نامعتبر یا منقضی شده است.")
+    pending_code_hash = None
+    return {"ok":True,"message":"حساب تلگرام متصل شد؛ نشست روی همین رایانه ذخیره شده است."}
+
+@app.get("/api/tg/check")
+async def tg_check():
+    connected = bool(client and client.is_connected() and await client.is_user_authorized())
+    return {"connected":connected,"message":"اتصال برقرار است." if connected else "اتصال برقرار نیست."}
+
+@app.post("/api/tg/logout")
+async def tg_logout():
+    global client, monitoring
+    monitoring = False
+    if client and client.is_connected():
+        await client.log_out()
+        await client.disconnect()
+    client = None
+    try:
+        SESSION_FILE.with_suffix(".session").unlink(missing_ok=True)
+    except Exception:
+        logging.exception("Could not delete local session file")
+    return {"ok":True,"message":"نشست محلی حذف شد. برای اتصال دوباره باید ورود کنی."}
+
+@app.get("/api/channels")
+def list_channels():
+    with db() as con:
+        rows=[dict(r) for r in con.execute("SELECT * FROM channels ORDER BY id DESC")]
+    return {"items":[{"id":r["id"],"username":"@"+r["username"],"title":r["title"],
+                      "status":r["status"],"accessible":bool(r["accessible"])} for r in rows]}
+
+@app.post("/api/channels")
+async def add_channel(body:ChannelInput):
+    tg = await get_client()
+    if not await tg.is_user_authorized():
+        raise HTTPException(401,"ابتدا حساب تلگرام را متصل کن.")
+    username = normalize_channel(body.input)
+    try:
+        entity = await tg.get_entity(username)
+        if not isinstance(entity,Channel) or not getattr(entity,"broadcast",False):
+            raise HTTPException(400,"این حساب به کانال عمومی موردنظر دسترسی مشاهده ندارد.")
+        with db() as con:
+            con.execute("""INSERT OR IGNORE INTO channels(username,title,entity_id,accessible,status,created_at)
+                VALUES(?,?,?,?,?,?)""",
+                (username,body.name.strip() or getattr(entity,"title",None),str(entity.id),1,"آماده پایش",now_iso()))
+        return {"ok":True,"message":"کانال ثبت شد و دسترسی مشاهده حساب تأیید شد."}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400,"کانال قابل دسترسی نیست: "+str(exc)[:180])
+
+@app.delete("/api/channels/{channel_id}")
+def delete_channel(channel_id:int):
+    with db() as con:
+        cur=con.execute("DELETE FROM channels WHERE id=?",(channel_id,))
+        if cur.rowcount == 0:
+            raise HTTPException(404,"کانال پیدا نشد.")
+    return {"ok":True}
+
+@app.post("/api/monitor/start")
+async def start_monitor():
+    global monitoring, monitor_task
+    tg = await get_client()
+    if not await tg.is_user_authorized():
+        raise HTTPException(401,"ابتدا حساب تلگرام را متصل کن.")
+    with db() as con:
+        n=con.execute("SELECT COUNT(*) FROM channels").fetchone()[0]
+    if n == 0:
+        raise HTTPException(400,"ابتدا کانال‌های موردنظر را ثبت کن.")
+    if not monitoring:
+        monitoring=True
+        monitor_task=asyncio.create_task(monitor_loop())
+    return {"ok":True,"message":"پایش زنده آغاز شد؛ بررسی منابع هر دو دقیقه انجام می‌شود."}
+
+@app.post("/api/monitor/stop")
+async def stop_monitor():
+    global monitoring
+    monitoring=False
+    return {"ok":True,"message":"پایش متوقف شد."}
+
+@app.post("/api/monitor/poll")
+async def manual_poll():
+    new_count=await poll_all()
+    return {"ok":True,"new_posts":new_count,"message":str(new_count)+" مطلب جدید دریافت شد."}
+
+def get_posts(days:str,q:str,limit:int):
+    sql="SELECT * FROM posts WHERE 1=1"; params=[]
+    if days != "all":
+        try: d=max(1,min(365,int(days)))
+        except ValueError: d=7
+        sql += " AND published_at>=?"; params.append((utc_now()-timedelta(days=d)).isoformat())
+    if q.strip():
+        sql += " AND (text LIKE ? OR channel_title LIKE ? OR channel_username LIKE ?)"
+        val="%"+q.strip()+"%"; params += [val,val,val]
+    sql += " ORDER BY published_at DESC LIMIT ?"; params.append(max(1,min(limit,600)))
+    with db() as con: return [dict(r) for r in con.execute(sql,params)]
+
+@app.get("/api/posts")
+def posts(days:str="7",q:str="",limit:int=150):
+    rows=get_posts(days,q,limit)
+    for row in rows:
+        row["media_url"]="/media/"+quote(row["media_path"]) if row.get("media_path") else None
+        row["channel_title"]=row.get("channel_title") or row.get("channel_username")
+    return {"items":rows}
+
+@app.get("/api/topics")
+def topics(days:str="7",q:str="",limit:int=100):
+    rows=get_posts(days,q,600)
+    return {"items":build_topics(rows)[:max(1,min(limit,200))]}
+
+@app.get("/api/export.csv")
+def export_csv():
+    rows=get_posts("all","",6000)
+    out=io.StringIO(); w=csv.writer(out)
+    w.writerow(["channel","username","published_at_utc","text","link","media_type"])
+    for row in rows:
+        w.writerow([row["channel_title"],row["channel_username"],row["published_at"],row["text"],row["link"],row["media_type"]])
+    payload="\\ufeff"+out.getvalue()
+    return StreamingResponse(iter([payload]),media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition":"attachment; filename=otagh-rasad-posts.csv"})
+
+def self_test():
+    initialize_database()
+    assert similarity("گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد",
+                      "گزارش جدید درباره مذاکرات ایران و آمریکا منتشر شد") > 0.2
+    rows=[
+      {"text":"گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد","channel_title":"کانال الف","channel_username":"a","published_at":"2026-01-01","media_path":None,"media_type":None},
+      {"text":"گزارش جدید درباره مذاکرات ایران و آمریکا منتشر شد","channel_title":"کانال ب","channel_username":"b","published_at":"2026-01-02","media_path":None,"media_type":None},
+    ]
+    groups=build_topics(rows)
+    assert groups and groups[0]["channel_count"] == 2
+    probe=b"otagh-rasad-dpapi-check"
+    assert dpapi_transform(dpapi_transform(probe,True),False) == probe
+    with db() as con:
+        assert con.execute("SELECT COUNT(*) FROM channels").fetchone()[0] >= 0
+    print("SELF-TEST OK")
+
+if __name__ == "__main__":
+    USER_DIR.mkdir(parents=True,exist_ok=True)
+    logging.basicConfig(filename=USER_DIR/"app.log",level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s",encoding="utf-8")
+    if "--self-test" in sys.argv:
+        self_test()
+        raise SystemExit(0)
+    import uvicorn
+    threading.Timer(1.8,lambda:webbrowser.open("http://127.0.0.1:8765")).start()
+    uvicorn.run(app,host="127.0.0.1",port=8765,log_level="info")
