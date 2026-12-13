@@ -25,11 +25,24 @@ jobs:
         with:
           python-version: "3.12"
           architecture: "x64"
-      - name: Install pinned dependencies and PyInstaller
+      - name: Install pinned dependencies with mirror fallback
         working-directory: otagh-rasad
         run: |
-          python -m pip install --disable-pip-version-check --only-binary=:all: -r requirements.txt
-          python -m pip install --disable-pip-version-check --only-binary=:all: pyinstaller==6.12.0
+          $ErrorActionPreference = 'Stop'
+          $indexes = @(
+            'https://pypi.org/simple',
+            'https://mirrors.aliyun.com/pypi/simple/',
+            'https://repo.huaweicloud.com/repository/pypi/simple/',
+            'https://pypi.tuna.tsinghua.edu.cn/simple/'
+          )
+          $installed = $false
+          foreach ($index in $indexes) {
+            Write-Host ('Trying package index: ' + $index)
+            python -m pip install --disable-pip-version-check --no-cache-dir --prefer-binary --retries 5 --timeout 90 --index-url $index -r requirements.txt
+            if ($LASTEXITCODE -eq 0) { $installed = $true; break }
+            Write-Warning ('This package index failed: ' + $index)
+          }
+          if (-not $installed) { throw 'All package indexes failed. No build was attempted.' }
         shell: pwsh
       - name: Compile and run unit tests
         working-directory: otagh-rasad
