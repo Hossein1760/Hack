@@ -71,6 +71,29 @@ jobs:
         run: |
           .\\dist\\OtaghRasadTabyeen.exe --self-test
         shell: pwsh
+      - name: Smoke-test packaged HTTP app and UI assets
+        working-directory: otagh-rasad
+        run: |
+          $env:OTAGH_NO_BROWSER = '1'
+          $process = Start-Process -FilePath '.\\dist\\OtaghRasadTabyeen.exe' -PassThru -WindowStyle Hidden
+          $ready = $false
+          try {
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+              try {
+                $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8765/api/health' -TimeoutSec 3
+                $page = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/' -TimeoutSec 3
+                $font = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/static/Doran.ttf' -TimeoutSec 3
+                $script = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/static/app.js' -TimeoutSec 3
+                if ($health.ok -and $health.version -eq '6.1.0' -and $page.StatusCode -eq 200 -and [int]$font.Headers['Content-Length'] -gt 10000 -and $script.Content.Contains('bindEvents')) { $ready = $true; break }
+              } catch { }
+              Start-Sleep -Seconds 1
+            }
+            if (-not $ready) { throw 'Packaged EXE did not serve the page, Doran font, app.js and health endpoint correctly.' }
+            Write-Host 'PACKAGED HTTP SMOKE TEST PASSED'
+          } finally {
+            if ($process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
+        shell: pwsh
       - name: Prepare release package
         working-directory: otagh-rasad
         run: |
