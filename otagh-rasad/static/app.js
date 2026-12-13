@@ -79,17 +79,18 @@ function postMedia(post) {
   const preview = type === "video"
     ? '<div class="video-cover">▶</div>'
     : '<img src="' + esc(post.media_url) + '" alt="رسانه پیام" loading="lazy">';
+  const viewLabel = Number(post.views || 0) > 0 ? ' · ' + Number(post.views).toLocaleString("fa-IR") + ' بازدید' : "";
   return '<div class="media-unit"><button type="button" class="media-open" data-media-url="' + esc(post.media_url) +
     '" data-media-type="' + esc(type) + '" data-media-title="' + esc(post.channel_title || post.channel_username || "رسانه") +
     '" data-source-url="' + esc(post.link || "") + '">' + preview + '<span class="media-label">' + label + ' · بازکردن</span></button>' +
-    '<div class="media-caption">' + esc(post.channel_title || post.channel_username || "") + '</div>' +
+    '<div class="media-caption">' + esc(post.channel_title || post.channel_username || "") + esc(viewLabel) + '</div>' +
     '<a class="media-download" href="' + esc(post.media_url) + '" download>↓ دانلود فایل</a></div>';
 }
 function topicMedia(media) {
   if (!media || !media.length) return '<div class="muted">برای این سوژه رسانه قابل دریافت پیدا نشد.</div>';
   return '<div class="gallery">' + media.map(item => postMedia({
     media_url:item.url, media_type:item.type, channel_title:item.channel,
-    link:item.link
+    views:item.views, link:item.link
   })).join("") + '</div>';
 }
 function renderSource(source) {
