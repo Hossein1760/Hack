@@ -4,3 +4,5 @@ telethon==1.42.0
 pydantic==2.11.5
 pyaes==1.6.1
 pyinstaller==6.12.0
+python-docx==1.1.2
+python-multipart==0.0.20
