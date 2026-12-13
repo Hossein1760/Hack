@@ -561,7 +561,7 @@ async def run_search(body: SearchRequest):
                 "scanned_channels": len(channels), "successful_channels": 0,
                 "completed_channels": 0, "searched_at": now_iso(), "errors": []
             }
-            yield json.dumps({"type":"started","channel_count":len(channels),"search_meta":search_meta}, ensure_ascii=False) + "\\n"
+            yield json.dumps({"type":"started","channel_count":len(channels),"search_meta":search_meta}, ensure_ascii=False) + "\n"
 
             semaphore = asyncio.Semaphore(2)
             async def scan_one(row):
@@ -616,7 +616,7 @@ async def run_search(body: SearchRequest):
                     "post_count":len(current_search), "topic_count":len(topics_found),
                     "topics":topics_found, "errors":errors, "search_meta":search_meta,
                     "last_channel":row["username"]
-                }, ensure_ascii=False) + "\\n"
+                }, ensure_ascii=False) + "\n"
 
             search_meta["finished_at"] = now_iso()
             final_topics = build_topics(current_search, body.min_channels)
@@ -626,7 +626,7 @@ async def run_search(body: SearchRequest):
                 "post_count":len(current_search), "topic_count":len(final_topics),
                 "channel_count":len(channels), "errors":errors,
                 "search_meta":search_meta
-            }, ensure_ascii=False) + "\\n"
+            }, ensure_ascii=False) + "\n"
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson",
         headers={"Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"})
