@@ -1,1 +1,1 @@
-Version 7.3.0: paced Telegram history scanning with two concurrent channels, one-second iterator pacing, bounded FloodWait retry, and live incremental NDJSON search events that publish newly discovered shared topics while remaining channels continue scanning.
+Version 7.4.0: visual refresh with five selectable Color Hunt color palettes, persistent font choice (Doran/Tahoma/Arial/Segoe UI), and Telegram account connection moved into Settings. Preserves live incremental topic discovery and paced Telegram scanning.
