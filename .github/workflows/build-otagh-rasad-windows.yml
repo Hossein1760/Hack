@@ -44,6 +44,17 @@ jobs:
           }
           if (-not $installed) { throw 'All package indexes failed. No build was attempted.' }
         shell: pwsh
+      - name: Restore Doran font and validate browser JavaScript
+        working-directory: otagh-rasad
+        run: |
+          $encoded = (Get-Content static/Doran.ttf.b64 -Raw).Trim()
+          [System.IO.File]::WriteAllBytes('static/Doran.ttf', [Convert]::FromBase64String($encoded))
+          Remove-Item static/Doran.ttf.b64
+          if ((Get-Item static/Doran.ttf).Length -lt 10000) { throw 'Doran font payload is incomplete.' }
+          node --check static/app.js
+          $html = Get-Content index.html -Raw
+          if ($html -notmatch '/static/app.js' -or $html -notmatch '/static/Doran.ttf') { throw 'The UI is missing the app script or Doran font reference.' }
+        shell: pwsh
       - name: Compile and run unit tests
         working-directory: otagh-rasad
         run: |
