@@ -349,21 +349,21 @@ async function loadBankFile(file) {
     $("bankFile").value = "";
   }
 }
-async function reportTopic(topicIndex, minChannels) {
-  const button = document.querySelector('[data-report-index="' + topicIndex + '"]');
+async function reportTopic(topicId, minChannels) {
+  const button = document.querySelector('[data-report-id="' + topicId + '"]');
   if (button) button.disabled = true;
   try {
     const response = await fetch("/api/report", {
       method:"POST",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({ topic_index:Number(topicIndex), min_channels:Number(minChannels || 2) })
+      body:JSON.stringify({ topic_id:String(topicId), min_channels:Number(minChannels || 2) })
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       throw new Error(error.detail || "ساخت رصدنامه ناموفق بود.");
     }
     const blob = await response.blob();
-    downloadBlob(blob, "rasadnameh-topic-" + (Number(topicIndex) + 1) + ".docx");
+    downloadBlob(blob, "rasadnameh-topic-" + String(topicId).slice(0, 8) + ".docx");
     toast("فایل Word سازگار با سامانه رصدنامه آماده شد.", "success");
   } catch (error) { toast(error.message, "error"); }
   finally { if (button) button.disabled = false; }
@@ -388,7 +388,7 @@ function closeLightbox() {
 async function copyTopic(index) {
   try {
     const data = await api("/api/topics?min_channels=" + encodeURIComponent($("topicThreshold")?.value || $("minChannels").value));
-    const topic = data.items.find(x => Number(x.id) === Number(index));
+    const topic = data.items.find(x => String(x.id) === String(index));
     if (!topic) throw new Error("سوژه پیدا نشد.");
     await navigator.clipboard.writeText(topic.title);
     toast("عنوان سوژه کپی شد.", "success");
@@ -448,9 +448,9 @@ function bindEvents() {
         mediaButton.dataset.mediaTitle, mediaButton.dataset.sourceUrl);
       return;
     }
-    const reportButton = event.target.closest("[data-report-index]");
+    const reportButton = event.target.closest("[data-report-id]");
     if (reportButton) {
-      reportTopic(reportButton.dataset.reportIndex, reportButton.dataset.reportMin);
+      reportTopic(reportButton.dataset.reportId, reportButton.dataset.reportMin);
       return;
     }
     const copyButton = event.target.closest("[data-copy-topic]");
