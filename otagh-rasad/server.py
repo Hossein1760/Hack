@@ -401,6 +401,7 @@ class SearchRequest(BaseModel):
 
 class ReportRequest(BaseModel):
     topic_index: int = Field(ge=0, le=500)
+    min_channels: int = Field(default=2, ge=2, le=30)
 
 @app.get("/")
 def home():
@@ -537,6 +538,7 @@ async def run_search(body: SearchRequest):
             "start_date": body.start_date,
             "end_date": body.end_date,
             "min_channels": body.min_channels,
+            "tz_offset_minutes": body.tz_offset_minutes,
             "scanned_channels": len(channels),
             "successful_channels": len(channels) - len(errors),
             "searched_at": now_iso(),
@@ -693,6 +695,14 @@ def active_posts(q: str = "", limit: int = 6000) -> list[dict]:
         item["channel_title"] = item.get("channel_title") or item.get("channel_username")
         result.append(item)
     return result
+
+@app.post("/api/search/clear")
+def clear_search():
+    global current_search, search_meta
+    current_search = []
+    search_meta = {}
+    clear_unsaved_search_media()
+    return {"ok": True, "message": "نتایج جست‌وجوی جاری پاک شد."}
 
 @app.get("/api/posts")
 def posts(q: str = "", limit: int = 150):
@@ -967,10 +977,10 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
 @app.post("/api/report")
 def download_topic_report(body: ReportRequest):
     minimum = int(search_meta.get("min_channels", 2))
-    topics_now = build_topics(current_search, minimum)
-    if body.topic_index >= len(topics_now):
+    topics_now = build_topics(current_search, body.min_channels)
+    topic = next((x for x in topics_now if int(x.get("id", -1)) == body.topic_index), None)
+    if topic is None:
         raise HTTPException(404, "سوژه انتخاب‌شده دیگر در یافته‌های فعال وجود ندارد؛ جست‌وجو را دوباره اجرا کن.")
-    topic = topics_now[body.topic_index]
     payload = build_topic_docx(topic, search_meta)
     file_name = "Rasadnameh-topic-" + str(body.topic_index + 1) + ".docx"
     encoded = quote(file_name)
