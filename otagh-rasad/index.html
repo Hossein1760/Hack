@@ -97,9 +97,57 @@ main{padding:24px;min-width:0}
 footer{padding:24px;text-align:center;color:var(--muted);font-size:10px}
 @media(max-width:1000px){.shell{grid-template-columns:1fr}.side{height:auto;position:relative;padding:10px 14px}.brand img{width:46px;height:46px}.nav{display:flex;overflow:auto;margin-top:10px}.nav button{white-space:nowrap}.side-note{display:none}main{padding:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.top{align-items:flex-start;flex-direction:column}.grid{grid-template-columns:1fr 1fr}.form{grid-template-columns:1fr}.wide{grid-column:auto}.media-unit{width:calc(50% - 6px)}.media-open img,.video-cover{height:115px}.row{gap:8px}}
+ 
+/* Settings and selectable Color Hunt palettes */
+:root{--app-font:'Doran',Tahoma,sans-serif;--bg:#071b2b;--side:#061522;--panel:#0d2b3a;--panel2:#0a2533;--line:#167d8d;--text:#eeeeee;--muted:#b9e4e8;--blue:#167d8d;--cyan:#b9e4e8;--field:#082130;--btn:#12576a;--topic:#0d2b3a}
+body{background:radial-gradient(ellipse at 30% 0%,var(--panel) 0%,var(--bg) 62%);color:var(--text)}
+body,button,input,select,textarea{font-family:var(--app-font)}
+body[data-theme="midnight"]{--bg:#0b132b;--side:#080f23;--panel:#1c2541;--panel2:#202d4d;--line:#3a506b;--text:#edf5f5;--muted:#a9bdc8;--blue:#5bc0be;--cyan:#5bc0be;--field:#141f38;--btn:#253957;--topic:#1c2541}
+body[data-theme="warm"]{--bg:#1a4c59;--side:#143d48;--panel:#20515a;--panel2:#1c4651;--line:#c18652;--text:#ffeed9;--muted:#e9c5a2;--blue:#c18652;--cyan:#e9c5a2;--field:#173f4a;--btn:#815633;--topic:#20515a}
+body[data-theme="sky"]{--bg:#f0efe0;--side:#e7eade;--panel:#fffdf4;--panel2:#e8f0ee;--line:#83d7ea;--text:#304b8e;--muted:#4688bd;--blue:#304b8e;--cyan:#4688bd;--field:#fffef8;--btn:#4688bd;--topic:#fffdf4}
+body[data-theme="sage"]{--bg:#e4eeea;--side:#d9e7df;--panel:#f6faf7;--panel2:#eaf3ed;--line:#a9cdb8;--text:#123b36;--muted:#3e8e7e;--blue:#123b36;--cyan:#3e8e7e;--field:#fbfdfb;--btn:#3e8e7e;--topic:#f6faf7}
+.side{background:var(--side);border-color:var(--line)}
+.nav button.active,.nav button:hover{background:var(--panel);color:var(--text);border-color:var(--line)}
+.brand,.side-note{border-color:var(--line)}
+.status,.pill{border-color:var(--line);color:var(--muted)}
+.card{background:linear-gradient(145deg,var(--panel),var(--panel2));border-color:var(--line)}
+.field{background:var(--field);border-color:var(--line);color:var(--text)}
+button{background:var(--btn);border-color:var(--line);color:var(--text)}
+button.primary{background:var(--blue);border:1px solid var(--blue);color:#fff}
+button.ghost{background:transparent;color:var(--text)}
+button.danger{background:#713c4c;border-color:#a45e70}
+.topic{background:linear-gradient(140deg,var(--panel),var(--panel2));border-color:var(--line)}
+.topic-title,.row b,.head h2,.settings-title h3{color:var(--text)}
+.topic-summary,.post-text,.source-item p{color:var(--muted)}
+.topic-stats span{background:var(--panel2);color:var(--muted)}
+.source,.media-unit{background:var(--panel2);border-color:var(--line)}
+.row,.source-item,.media-download{border-color:var(--line)}
+.media-download,.meta a,.source a{color:var(--blue)}
+.empty{border-color:var(--line);color:var(--muted)}
+.notice{background:var(--panel2);border-color:var(--line);color:var(--muted)}
+.info{background:var(--panel2);border-color:var(--line);color:var(--text)}
+.modal{background:var(--panel);border-color:var(--line);color:var(--text)}
+#toast{background:var(--panel);border-color:var(--line);color:var(--text)}
+.progress{background:var(--panel2)}
+.progress span{background:linear-gradient(90deg,var(--blue),var(--cyan))}
+.settings-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.settings-title h3{margin:0 0 6px}
+.settings-field{display:grid;gap:7px;max-width:360px;margin:18px 0}
+.settings-field label,.settings-label{font-size:12px;color:var(--muted);font-weight:700}
+.settings-label{margin:20px 0 10px}
+.theme-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.theme-option{display:flex;flex-direction:column;align-items:stretch;gap:7px;text-align:right;padding:10px;background:var(--panel2);border:1px solid var(--line);border-radius:13px;min-width:0}
+.theme-option.selected{outline:2px solid var(--blue);outline-offset:1px;background:var(--panel)}
+.theme-option b{font-size:11px;color:var(--text)}
+.theme-option small{font-size:9px;color:var(--muted);direction:ltr;text-align:right}
+.theme-swatches{display:flex;direction:ltr;width:100%;height:28px;overflow:hidden;border-radius:7px}
+.theme-swatches i{display:block;flex:1}
+@media(max-width:900px){.theme-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.theme-options{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-field{max-width:none}}
+
 </style>
 </head>
-<body>
+<body data-theme="ocean">
 <div class="shell">
 <aside class="side">
   <div class="brand"><img src="/static/logo.svg" alt="لوگوی اتاق رصد تبیین"><div><b>اتاق رصد تبیین</b><small>#اتاق_رصد_تبیین</small></div></div>
@@ -108,7 +156,7 @@ footer{padding:24px;text-align:center;color:var(--muted);font-size:10px}
     <button data-page="topics"><span class="ico">◉</span> سوژه‌های مشترک</button>
     <button data-page="posts"><span class="ico">▤</span> پیام‌های همین جست‌وجو</button>
     <button data-page="sources"><span class="ico">◎</span> مدیریت کانال‌ها</button>
-    <button data-page="telegram"><span class="ico">➤</span> اتصال تلگرام</button>
+    <button data-page="settings"><span class="ico">⚙</span> تنظیمات برنامه</button>
     <button data-page="banks"><span class="ico">▣</span> یافته‌های قبلی</button>
     <button data-page="about"><span class="ico">⚙</span> راهنما و محدودیت‌ها</button>
   </nav>
@@ -167,7 +215,47 @@ footer{padding:24px;text-align:center;color:var(--muted);font-size:10px}
     <div class="card" id="sourceList"><div class="empty">هنوز کانالی ثبت نشده است.</div></div>
   </section>
 
-  <section id="telegram" class="page">
+  <section id="settings" class="page">
+    <div class="head"><h2>تنظیمات برنامه</h2><span class="pill">شخصی‌سازی محیط کار</span></div>
+
+    <div class="card">
+      <div class="settings-title"><div><h3>ظاهر و رنگ‌بندی</h3><p class="muted">یکی از پنج ترکیب رنگ انتخاب کن. تغییرات بلافاصله روی کل برنامه اعمال و در همین رایانه ذخیره می‌شوند.</p></div></div>
+      <div class="settings-field">
+        <label for="fontSelect">فونت برنامه</label>
+        <select id="fontSelect" class="field">
+          <option value="Doran">دوران (پیشنهادی)</option>
+          <option value="Tahoma">Tahoma</option>
+          <option value="Arial">Arial</option>
+          <option value="Segoe UI">Segoe UI</option>
+        </select>
+        <small class="muted">فونت دوران همراه برنامه نصب شده است؛ گزینه‌های دیگر از فونت‌های موجود در ویندوز استفاده می‌کنند.</small>
+      </div>
+      <div class="settings-label">انتخاب پالت رنگ</div>
+      <div id="themeOptions" class="theme-options">
+        <button type="button" class="theme-option" data-theme="ocean">
+          <span class="theme-swatches"><i style="background:#071b2b"></i><i style="background:#167d8d"></i><i style="background:#b9e4e8"></i><i style="background:#eeeeee"></i></span>
+          <b>اقیانوس عمیق</b><small>#071B2B · #167D8D</small>
+        </button>
+        <button type="button" class="theme-option" data-theme="midnight">
+          <span class="theme-swatches"><i style="background:#0b132b"></i><i style="background:#1c2541"></i><i style="background:#3a506b"></i><i style="background:#5bc0be"></i></span>
+          <b>نیمه‌شب فیروزه‌ای</b><small>#0B132B · #5BC0BE</small>
+        </button>
+        <button type="button" class="theme-option" data-theme="warm">
+          <span class="theme-swatches"><i style="background:#1a4c59"></i><i style="background:#c18652"></i><i style="background:#e9c5a2"></i><i style="background:#ffeed9"></i></span>
+          <b>ساحل گرم</b><small>#1A4C59 · #C18652</small>
+        </button>
+        <button type="button" class="theme-option" data-theme="sky">
+          <span class="theme-swatches"><i style="background:#f0efe0"></i><i style="background:#83d7ea"></i><i style="background:#4688bd"></i><i style="background:#304b8e"></i></span>
+          <b>آبی روشن</b><small>#F0EFE0 · #304B8E</small>
+        </button>
+        <button type="button" class="theme-option" data-theme="sage">
+          <span class="theme-swatches"><i style="background:#e4eeea"></i><i style="background:#a9cdb8"></i><i style="background:#3e8e7e"></i><i style="background:#123b36"></i></span>
+          <b>سبز آرام</b><small>#E4EEEA · #123B36</small>
+        </button>
+      </div>
+      <div class="actions"><button id="resetAppearance" class="ghost">بازگشت به تنظیمات اولیه</button></div>
+    </div>
+
     <div class="head"><h2>اتصال حساب کاربری تلگرام</h2><span class="pill">MTProto</span></div>
     <div class="notice">API ID و API Hash را از my.telegram.org دریافت کن. کد ورود و رمز دومرحله‌ای فقط در همین برنامه وارد می‌شود؛ آن‌ها را برای هیچ‌کس ارسال نکن.</div>
     <div class="card">
