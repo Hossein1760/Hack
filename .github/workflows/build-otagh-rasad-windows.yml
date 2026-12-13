@@ -3,8 +3,6 @@ name: Build Otagh Rasad Tabyeen for Windows
 on:
   push:
     branches:
-      - o نگر
-      - oтаг
       - oтаг-rasad-windows-build
     paths:
       - "otagh-rasad/**"
@@ -30,33 +28,33 @@ jobs:
           architecture: "x64"
 
       - name: Install pinned dependencies and PyInstaller
-        working-directory: oтаг-rasad
+        working-directory: oтаgh-rasad
         run: |
           python -m pip install --disable-pip-version-check --only-binary=:all: -r requirements.txt
           python -m pip install --disable-pip-version-check --only-binary=:all: pyinstaller==6.12.0
         shell: pwsh
 
       - name: Compile and run unit tests
-        working-directory: oтаг-rasad
+        working-directory: oтаgh-rasad
         run: |
           python -m py_compile server.py tests.py
           python -m unittest -v
         shell: pwsh
 
       - name: Build standalone single-file EXE
-        working-directory: oтаг-rasad
+        working-directory: oтаgh-rasad
         run: |
           pyinstaller --noconfirm --clean --onefile --console --name OtaghRasadTabyeen --add-data "index.html;." --add-data "static;static" --collect-all telethon --collect-all uvicorn --collect-all fastapi --collect-all starlette --collect-all pydantic --hidden-import=uvicorn.logging --hidden-import=uvicorn.loops.auto --hidden-import=uvicorn.protocols.http.auto --hidden-import=uvicorn.lifespan.on server.py
         shell: pwsh
 
       - name: Run packaged executable smoke test
-        working-directory: oтаг-rasad
+        working-directory: oтаgh-rasad
         run: |
           .\dist\OtaghRasadTabyeen.exe --self-test
         shell: pwsh
 
       - name: Prepare release package
-        working-directory: oтаг-rasad
+        working-directory: oтаgh-rasad
         run: |
           New-Item -ItemType Directory -Force package | Out-Null
           Copy-Item dist\OtaghRasadTabyeen.exe package\OtaghRasadTabyeen.exe
@@ -69,7 +67,7 @@ jobs:
         with:
           name: Otagh-Rasad-Tabyeen-Windows
           path: |
-            oтагh-rasad/OtaghRasadTabyeen-Windows.zip
-            oтагh-rasad/package/OtaghRasadTabyeen.exe
+            oтаgh-rasad/OtaghRasadTabyeen-Windows.zip
+            oтаgh-rasad/package/OtaghRasadTabyeen.exe
           if-no-files-found: error
           retention-days: 30
