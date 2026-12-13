@@ -375,6 +375,7 @@ async def lifespan(app: FastAPI):
 
 USER_DIR.mkdir(parents=True, exist_ok=True)
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+BANK_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Otagh Rasad Tabyeen", version=APP_VERSION, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -390,6 +391,16 @@ class VerifyInput(BaseModel):
 class ChannelInput(BaseModel):
     input: str
     name: str = ""
+
+class SearchRequest(BaseModel):
+    start_date: str
+    end_date: str
+    min_channels: int = Field(default=2, ge=2, le=30)
+    max_per_channel: int = Field(default=500, ge=20, le=2000)
+    tz_offset_minutes: int = Field(default=0, ge=-840, le=840)
+
+class ReportRequest(BaseModel):
+    topic_index: int = Field(ge=0, le=500)
 
 @app.get("/")
 def home():
