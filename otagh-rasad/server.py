@@ -551,13 +551,13 @@ async def run_search(body: SearchRequest):
         search_meta = {}
         clear_unsaved_search_media()
         errors = []
-        semaphore = asyncio.Semaphore(4)
+        semaphore = asyncio.Semaphore(8)
         async def scan_one(row):
             async with semaphore:
                 try:
                     items = await asyncio.wait_for(
                         scan_channel_for_range(tg, row, start_dt, end_dt, min(body.max_per_channel, 500)),
-                        timeout=75
+                        timeout=45
                     )
                     return row, items, None
                 except Exception as exc:
