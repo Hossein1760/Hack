@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile, File
 from fastapi.responses import FileResponse, StreamingResponse
+from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from docx import Document
@@ -37,7 +38,8 @@ SESSION_FILE = USER_DIR / "telegram_user"
 CONFIG_FILE = USER_DIR / "telegram_config.dpapi"
 POLL_SECONDS = 120
 MAX_MEDIA_BYTES = 50 * 1024 * 1024
-MAX_BANK_BYTES = 1024 * 1024 * 1024
+MAX_MEDIA_FILES_PER_CHANNEL = 40
+MAX_BANK_BYTES = 8 * 1024 * 1024 * 1024
 
 api_id: int | None = None
 api_hash: str | None = None
@@ -360,6 +362,12 @@ async def monitor_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     initialize_database()
+    clear_unsaved_search_media()
+    for stale_export in BANK_DIR.glob('export-*.zip'):
+        try:
+            stale_export.unlink(missing_ok=True)
+        except OSError:
+            logging.exception('Could not remove stale bank export: %s', stale_export)
     if api_id and api_hash and SESSION_FILE.with_suffix(".session").exists():
         try:
             tg = await get_client()
@@ -372,6 +380,7 @@ async def lifespan(app: FastAPI):
     monitoring = False
     if client and client.is_connected():
         await client.disconnect()
+    clear_unsaved_search_media()
 
 USER_DIR.mkdir(parents=True, exist_ok=True)
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
@@ -400,7 +409,7 @@ class SearchRequest(BaseModel):
     tz_offset_minutes: int = Field(default=0, ge=-840, le=840)
 
 class ReportRequest(BaseModel):
-    topic_index: int = Field(ge=0, le=500)
+    topic_id: str = Field(min_length=8, max_length=40)
     min_channels: int = Field(default=2, ge=2, le=30)
 
 @app.get("/")
@@ -457,6 +466,7 @@ async def scan_channel_for_range(tg: TelegramClient, row: dict, start_dt: dateti
     if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
         raise ValueError("این منبع کانال عمومی قابل مشاهده نیست.")
     found = []
+    media_download_count = 0
     async for msg in tg.iter_messages(entity, offset_date=end_dt + timedelta(seconds=1), limit=limit):
         if not msg or not msg.id:
             continue
@@ -477,7 +487,7 @@ async def scan_channel_for_range(tg: TelegramClient, row: dict, start_dt: dateti
             media_type = "video"
         if media_type and file_info:
             media_size = int(getattr(file_info, "size", 0) or 0)
-            if 0 < media_size <= MAX_MEDIA_BYTES:
+            if 0 < media_size <= MAX_MEDIA_BYTES and media_download_count < MAX_MEDIA_FILES_PER_CHANNEL:
                 ext = getattr(file_info, "ext", None) or (".jpg" if media_type == "image" else ".mp4")
                 ext = re.sub(r"[^A-Za-z0-9.]", "", ext) or (".jpg" if media_type == "image" else ".mp4")
                 safe = re.sub(r"[^A-Za-z0-9_-]", "_", row["username"])
@@ -487,6 +497,7 @@ async def scan_channel_for_range(tg: TelegramClient, row: dict, start_dt: dateti
                         await tg.download_media(msg, file=str(target))
                     if target.exists():
                         saved_path = target.name
+                        media_download_count += 1
                 except Exception:
                     logging.exception("Media download failed for %s/%s", row["username"], msg.id)
         link = "https://t.me/" + row["username"] + "/" + str(msg.id)
@@ -740,8 +751,9 @@ def export_bank():
         "search_meta": search_meta,
         "posts": []
     }
-    memory = io.BytesIO()
-    with zipfile.ZipFile(memory, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    archive_path = BANK_DIR / ("export-" + uuid.uuid4().hex + ".zip")
+    with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for index, row in enumerate(current_search):
             item = dict(row)
             item.pop("media_url", None)
@@ -756,10 +768,9 @@ def export_bank():
             item.pop("media_path", None)
             manifest["posts"].append(item)
         archive.writestr("database.json", json.dumps(manifest, ensure_ascii=False, separators=(",",":")))
-    memory.seek(0)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
-    return StreamingResponse(memory, media_type="application/zip",
-        headers={"Content-Disposition":f'attachment; filename="otagh-rasad-bank-{stamp}.zip"'})
+    return FileResponse(archive_path, media_type="application/zip",
+        filename="otagh-rasad-bank-" + stamp + ".zip",
+        background=BackgroundTask(lambda: archive_path.unlink(missing_ok=True)))
 
 @app.post("/api/bank/import")
 async def import_bank(file: UploadFile = File(...)):
@@ -783,7 +794,7 @@ async def import_bank(file: UploadFile = File(...)):
             names = archive.namelist()
             if "database.json" not in names:
                 raise HTTPException(400, "فایل انتخاب‌شده بانک اتاق رصد تبیین نیست؛ database.json پیدا نشد.")
-            if len(names) > 20000 or sum(x.file_size for x in archive.infolist()) > 2 * 1024 * 1024 * 1024:
+            if len(names) > 20000 or sum(x.file_size for x in archive.infolist()) > 16 * 1024 * 1024 * 1024:
                 raise HTTPException(413, "ساختار یا حجم فایل بانک بیش از حد مجاز است.")
             raw = json.loads(archive.read("database.json").decode("utf-8"))
             if raw.get("format") != "otagh-rasad-bank" or not isinstance(raw.get("posts"), list):
