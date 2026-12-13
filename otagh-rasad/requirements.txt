@@ -3,3 +3,4 @@ uvicorn==0.34.2
 telethon==1.42.0
 pydantic==2.11.5
 pyaes==1.6.1
+pyinstaller==6.12.0
