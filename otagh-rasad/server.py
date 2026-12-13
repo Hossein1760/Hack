@@ -1004,6 +1004,12 @@ def self_test():
     ]
     groups=build_topics(rows)
     assert groups and groups[0]["channel_count"] == 2
+    report_bytes = build_topic_docx(groups[0], {"start_date":"2026-12-01","end_date":"2026-12-13"})
+    assert report_bytes.startswith(b"PK")
+    with zipfile.ZipFile(io.BytesIO(report_bytes)) as report_zip:
+        report_xml = report_zip.read("word/document.xml").decode("utf-8")
+        assert "روند شکل گیری موضوع" in report_xml
+        assert "مواضع رسانه‌ها و کانال‌های خبری" in report_xml
     probe=b"otagh-rasad-dpapi-check"
     assert dpapi_transform(dpapi_transform(probe,True),False) == probe
     with db() as con:
