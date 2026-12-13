@@ -231,14 +231,25 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
         media_candidates.sort(key=lambda x:(x.get("views", 0), x.get("size", 0), x.get("type") == "video"), reverse=True)
         unique_media = []
         seen_media = set()
+        seen_channels = set()
         for item in media_candidates:
             marker = (item["url"], item["channel"])
-            if marker in seen_media:
+            if marker in seen_media or item["channel"] in seen_channels:
                 continue
             seen_media.add(marker)
+            seen_channels.add(item["channel"])
             unique_media.append(item)
             if len(unique_media) >= 5:
                 break
+        if len(unique_media) < 5:
+            for item in media_candidates:
+                marker = (item["url"], item["channel"])
+                if marker in seen_media:
+                    continue
+                seen_media.add(marker)
+                unique_media.append(item)
+                if len(unique_media) >= 5:
+                    break
 
         sample_row = max(items, key=lambda x:len(x.get("text") or ""))
         sample = sample_row.get("text") or ""
