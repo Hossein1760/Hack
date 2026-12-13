@@ -1,1 +1,1 @@
-Search responsiveness fix: scan up to eight Telegram channels concurrently; each channel has a 45-second timeout; media download has a 12-second timeout; per-channel scan capped at 500 messages. Failed/slow channels are reported without blocking other sources.
+Telegram history scan fix v7.2: disable Telethon's one-second per-page wait_time during bounded history iteration; scan three channels concurrently with a 120-second per-channel timeout. App version 7.2.0.
