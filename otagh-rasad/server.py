@@ -21,7 +21,7 @@ from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError, FloodWaitError
 from telethon.tl.types import Channel
 
-APP_VERSION = "7.3.0"
+APP_VERSION = "7.4.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
