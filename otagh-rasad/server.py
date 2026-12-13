@@ -21,7 +21,7 @@ from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError
 from telethon.tl.types import Channel
 
-APP_VERSION = "7.0.0"
+APP_VERSION = "7.2.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -482,7 +482,7 @@ async def scan_channel_for_range(tg: TelegramClient, row: dict, start_dt: dateti
         raise ValueError("این منبع کانال عمومی قابل مشاهده نیست.")
     found = []
     media_download_count = 0
-    async for msg in tg.iter_messages(entity, offset_date=end_dt + timedelta(seconds=1), limit=limit):
+    async for msg in tg.iter_messages(entity, offset_date=end_dt + timedelta(seconds=1), limit=limit, wait_time=0):
         if not msg or not msg.id:
             continue
         published_dt = msg.date.astimezone(timezone.utc) if msg.date else utc_now()
@@ -551,13 +551,13 @@ async def run_search(body: SearchRequest):
         search_meta = {}
         clear_unsaved_search_media()
         errors = []
-        semaphore = asyncio.Semaphore(8)
+        semaphore = asyncio.Semaphore(3)
         async def scan_one(row):
             async with semaphore:
                 try:
                     items = await asyncio.wait_for(
                         scan_channel_for_range(tg, row, start_dt, end_dt, min(body.max_per_channel, 500)),
-                        timeout=45
+                        timeout=120
                     )
                     return row, items, None
                 except Exception as exc:
