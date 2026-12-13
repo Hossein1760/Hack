@@ -664,41 +664,319 @@ async def manual_poll():
     new_count=await poll_all()
     return {"ok":True,"new_posts":new_count,"message":str(new_count)+" مطلب جدید دریافت شد."}
 
-def get_posts(days:str,q:str,limit:int):
-    sql="SELECT * FROM posts WHERE 1=1"; params=[]
-    if days != "all":
-        try: d=max(1,min(365,int(days)))
-        except ValueError: d=7
-        sql += " AND published_at>=?"; params.append((utc_now()-timedelta(days=d)).isoformat())
+def media_file_for(row: dict) -> Path | None:
+    name = row.get("media_path")
+    if not name:
+        return None
+    safe_name = Path(name).name
+    bank_id = row.get("bank_id")
+    if bank_id:
+        root = bank_directories.get(str(bank_id)) or (BANK_DIR / str(bank_id))
+        candidate = (root / "media" / safe_name).resolve()
+        if candidate.is_relative_to((root / "media").resolve()):
+            return candidate
+        return None
+    candidate = (MEDIA_DIR / safe_name).resolve()
+    if candidate.is_relative_to(MEDIA_DIR.resolve()):
+        return candidate
+    return None
+
+def active_posts(q: str = "", limit: int = 6000) -> list[dict]:
+    rows = current_search
     if q.strip():
-        sql += " AND (text LIKE ? OR channel_title LIKE ? OR channel_username LIKE ?)"
-        val="%"+q.strip()+"%"; params += [val,val,val]
-    sql += " ORDER BY published_at DESC LIMIT ?"; params.append(max(1,min(limit,600)))
-    with db() as con: return [dict(r) for r in con.execute(sql,params)]
+        needle = normalize_text(q)
+        rows = [r for r in rows if needle in normalize_text((r.get("text") or "") + " " + (r.get("channel_title") or "") + " " + (r.get("channel_username") or ""))]
+    result = []
+    for row in sorted(rows, key=lambda x:x.get("published_at", ""), reverse=True)[:max(1, min(limit, 12000))]:
+        item = dict(row)
+        item["media_url"] = media_url_for(item)
+        item["channel_title"] = item.get("channel_title") or item.get("channel_username")
+        result.append(item)
+    return result
 
 @app.get("/api/posts")
-def posts(days:str="7",q:str="",limit:int=150):
-    rows=get_posts(days,q,limit)
-    for row in rows:
-        row["media_url"]="/media/"+quote(row["media_path"]) if row.get("media_path") else None
-        row["channel_title"]=row.get("channel_title") or row.get("channel_username")
-    return {"items":rows}
+def posts(q: str = "", limit: int = 150):
+    return {"items": active_posts(q, limit)}
 
 @app.get("/api/topics")
-def topics(days:str="7",q:str="",limit:int=100):
-    rows=get_posts(days,q,600)
-    return {"items":build_topics(rows)[:max(1,min(limit,200))]}
+def topics(q: str = "", min_channels: int = 2, limit: int = 100):
+    rows = current_search
+    if q.strip():
+        needle = normalize_text(q)
+        rows = [r for r in rows if needle in normalize_text((r.get("text") or "") + " " + (r.get("channel_title") or "") + " " + (r.get("channel_username") or ""))]
+    found = build_topics(rows, max(2, min(30, min_channels)))
+    return {"items": found[:max(1, min(limit, 500))], "min_channels": max(2, min(30, min_channels))}
 
 @app.get("/api/export.csv")
 def export_csv():
-    rows=get_posts("all","",6000)
-    out=io.StringIO(); w=csv.writer(out)
-    w.writerow(["channel","username","published_at_utc","text","link","media_type"])
+    rows = active_posts("", 12000)
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["channel","username","published_at","text","link","media_type"])
     for row in rows:
-        w.writerow([row["channel_title"],row["channel_username"],row["published_at"],row["text"],row["link"],row["media_type"]])
-    payload="\\ufeff"+out.getvalue()
-    return StreamingResponse(iter([payload]),media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition":"attachment; filename=otagh-rasad-posts.csv"})
+        writer.writerow([row.get("channel_title"),row.get("channel_username"),row.get("published_at"),row.get("text"),row.get("link"),row.get("media_type")])
+    payload = "\ufeff" + out.getvalue()
+    return StreamingResponse(iter([payload]), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition":"attachment; filename=otagh-rasad-current-search.csv"})
+
+@app.post("/api/bank/export")
+def export_bank():
+    if not current_search:
+        raise HTTPException(400, "هنوز نتیجه‌ای برای ذخیره وجود ندارد. ابتدا جست‌وجو کن.")
+    manifest = {
+        "format": "otagh-rasad-bank",
+        "version": 1,
+        "created_at": now_iso(),
+        "search_meta": search_meta,
+        "posts": []
+    }
+    memory = io.BytesIO()
+    with zipfile.ZipFile(memory, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        for index, row in enumerate(current_search):
+            item = dict(row)
+            item.pop("media_url", None)
+            item.pop("bank_id", None)
+            path_on_disk = media_file_for(row)
+            if path_on_disk and path_on_disk.is_file():
+                archive_name = "media/" + str(index).zfill(6) + "_" + Path(path_on_disk.name).name
+                archive.write(path_on_disk, archive_name)
+                item["media_file"] = archive_name
+            else:
+                item["media_file"] = None
+            item.pop("media_path", None)
+            manifest["posts"].append(item)
+        archive.writestr("database.json", json.dumps(manifest, ensure_ascii=False, separators=(",",":")))
+    memory.seek(0)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    return StreamingResponse(memory, media_type="application/zip",
+        headers={"Content-Disposition":f'attachment; filename="otagh-rasad-bank-{stamp}.zip"'})
+
+@app.post("/api/bank/import")
+async def import_bank(file: UploadFile = File(...)):
+    global current_search, search_meta
+    bank_id = uuid.uuid4().hex[:16]
+    bank_root = BANK_DIR / bank_id
+    tmp_file = BANK_DIR / (bank_id + ".upload")
+    BANK_DIR.mkdir(parents=True, exist_ok=True)
+    total = 0
+    try:
+        with tmp_file.open("wb") as target:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_BANK_BYTES:
+                    raise HTTPException(413, "حجم فایل بانک از سقف یک گیگابایت بیشتر است.")
+                target.write(chunk)
+        with zipfile.ZipFile(tmp_file, "r") as archive:
+            names = archive.namelist()
+            if "database.json" not in names:
+                raise HTTPException(400, "فایل انتخاب‌شده بانک اتاق رصد تبیین نیست؛ database.json پیدا نشد.")
+            if len(names) > 20000 or sum(x.file_size for x in archive.infolist()) > 2 * 1024 * 1024 * 1024:
+                raise HTTPException(413, "ساختار یا حجم فایل بانک بیش از حد مجاز است.")
+            raw = json.loads(archive.read("database.json").decode("utf-8"))
+            if raw.get("format") != "otagh-rasad-bank" or not isinstance(raw.get("posts"), list):
+                raise HTTPException(400, "ساختار بانک معتبر نیست.")
+            (bank_root / "media").mkdir(parents=True, exist_ok=True)
+            for info in archive.infolist():
+                name = info.filename.replace("\\", "/")
+                if not name.startswith("media/") or info.is_dir():
+                    continue
+                parts = Path(name).parts
+                if any(part in ("..", "") for part in parts) or len(parts) != 2:
+                    raise HTTPException(400, "مسیر رسانه داخل بانک امن نیست.")
+                filename = Path(parts[-1]).name
+                if not filename:
+                    continue
+                target = bank_root / "media" / filename
+                target.write_bytes(archive.read(info))
+            imported = []
+            for entry in raw["posts"]:
+                if not isinstance(entry, dict):
+                    continue
+                item = dict(entry)
+                media_file = item.pop("media_file", None)
+                item["media_path"] = Path(media_file).name if media_file else None
+                item["bank_id"] = bank_id
+                if item["media_path"] and not (bank_root / "media" / item["media_path"]).is_file():
+                    item["media_path"] = None
+                    item["media_type"] = None
+                imported.append(item)
+            current_search = imported
+            search_meta = dict(raw.get("search_meta") or {})
+            search_meta["loaded_bank"] = True
+            search_meta["bank_created_at"] = raw.get("created_at")
+            search_meta["loaded_at"] = now_iso()
+            bank_directories[bank_id] = bank_root
+        return {
+            "ok": True,
+            "message": "بانک قبلی بارگذاری شد؛ " + str(len(current_search)) + " پیام و سوژه‌های آن آماده نمایش است.",
+            "post_count": len(current_search),
+            "topic_count": len(build_topics(current_search, int(search_meta.get("min_channels", 2)))),
+            "search_meta": search_meta
+        }
+    except HTTPException:
+        if bank_root.exists():
+            import shutil
+            shutil.rmtree(bank_root, ignore_errors=True)
+        raise
+    except Exception as exc:
+        if bank_root.exists():
+            import shutil
+            shutil.rmtree(bank_root, ignore_errors=True)
+        raise HTTPException(400, "خواندن فایل بانک ناموفق بود: " + str(exc)[:180])
+    finally:
+        try:
+            tmp_file.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+@app.get("/bank-media/{bank_id}/{filename}")
+def bank_media(bank_id: str, filename: str):
+    if not re.fullmatch(r"[a-f0-9]{16}", bank_id) or Path(filename).name != filename:
+        raise HTTPException(404, "رسانه پیدا نشد.")
+    root = bank_directories.get(bank_id) or (BANK_DIR / bank_id)
+    path = (root / "media" / filename).resolve()
+    if not path.is_relative_to((root / "media").resolve()) or not path.is_file():
+        raise HTTPException(404, "رسانه پیدا نشد.")
+    return FileResponse(path, filename=filename)
+
+def fa_digits(value: str) -> str:
+    return str(value).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+
+def set_paragraph_rtl(paragraph):
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_pr = paragraph._p.get_or_add_pPr()
+    bidi = OxmlElement("w:bidi")
+    bidi.set(qn("w:val"), "1")
+    p_pr.append(bidi)
+    for run in paragraph.runs:
+        run.font.name = "Doran"
+        run._element.get_or_add_rPr().rFonts.set(qn("w:eastAsia"), "Doran")
+
+def add_report_paragraph(document, text: str, style: str | None = None):
+    paragraph = document.add_paragraph(style=style)
+    paragraph.add_run(str(text or ""))
+    set_paragraph_rtl(paragraph)
+    return paragraph
+
+def build_topic_docx(topic: dict, meta: dict) -> bytes:
+    document = Document()
+    section = document.sections[0]
+    section.page_width = Inches(8.27)
+    section.page_height = Inches(11.69)
+    section.top_margin = Inches(0.65)
+    section.bottom_margin = Inches(0.65)
+    section.left_margin = Inches(0.75)
+    section.right_margin = Inches(0.75)
+
+    for style_name in ("Normal", "Title", "Heading 1", "Heading 2", "Heading 3"):
+        style = document.styles[style_name]
+        style.font.name = "Doran"
+        style.font.size = Pt(11 if style_name == "Normal" else 14)
+        style._element.rPr.rFonts.set(qn("w:eastAsia"), "Doran")
+
+    add_report_paragraph(document, "رصدنامه موضوعی")
+    add_report_paragraph(document, "شماره " + fa_digits(str(topic.get("id", 0) + 1)))
+    add_report_paragraph(document, datetime.now().strftime("%Y/%m/%d"))
+    heading = document.add_heading(topic.get("title") or "سوژه پرتکرار رسانه‌ای", level=1)
+    set_paragraph_rtl(heading)
+
+    sources = topic.get("sources") or []
+    intro = document.add_heading("مقدمه ای کوتاه از سوژه", level=2)
+    set_paragraph_rtl(intro)
+    add_report_paragraph(document,
+        "این سوژه در بازه " + str(meta.get("start_date", "")) + " تا " + str(meta.get("end_date", "")) +
+        " در " + fa_digits(str(topic.get("channel_count", 0))) + " کانال مستقل، " +
+        fa_digits(str(topic.get("post_count", 0))) + " بار مشاهده شده است. متن‌های زیر عیناً از پیام‌های کانال‌های ثبت‌شده استخراج شده‌اند؛ این گزارش بازتاب انتشار در همین منابع را نشان می‌دهد.")
+    add_report_paragraph(document, topic.get("sample") or "")
+    subtitle = document.add_heading("گستره بازتاب رسانه‌ای", level=3)
+    set_paragraph_rtl(subtitle)
+    add_report_paragraph(document, "منابع مشاهده‌شده: " + "، ".join(x.get("title", "") for x in sources))
+
+    image_count = 0
+    media_for_report = topic.get("media") or []
+    for media in media_for_report:
+        if image_count >= 2 or media.get("type") != "image":
+            continue
+        post = next((p for p in current_search if media_url_for(p) == media.get("url")), None)
+        if post:
+            image_path = media_file_for(post)
+            if image_path and image_path.is_file():
+                try:
+                    document.add_picture(str(image_path), width=Inches(4.7))
+                    image_count += 1
+                except Exception:
+                    logging.exception("Could not embed report image: %s", image_path)
+
+    trend = document.add_heading("روند شکل گیری موضوع", level=2)
+    set_paragraph_rtl(trend)
+    all_items = []
+    for source in sources:
+        for item in source.get("items", []):
+            all_items.append((item.get("published_at") or "", source.get("title") or "", item))
+    all_items.sort(key=lambda x:x[0])
+    for index, (published, channel_name, item) in enumerate(all_items[:12], start=1):
+        try:
+            stamp = datetime.fromisoformat(published.replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        except Exception:
+            stamp = published
+        excerpt = (item.get("text") or "پیام رسانه‌ای بدون متن").strip()
+        add_report_paragraph(document, fa_digits(f"{index:02d}") + " | " + stamp + " | " + channel_name + " | " + excerpt[:650])
+
+    voices = document.add_heading("مواضع رسانه‌ها و کانال‌های خبری", level=2)
+    set_paragraph_rtl(voices)
+    for source in sources:
+        source_heading = document.add_heading(source.get("title") or source.get("username") or "کانال", level=3)
+        set_paragraph_rtl(source_heading)
+        blocks = []
+        for item in source.get("items", [])[:5]:
+            text = (item.get("text") or "پیام رسانه‌ای بدون متن").strip()
+            link = item.get("link") or ""
+            blocks.append(text[:1800] + (("\nپیوند پیام: " + link) if link else ""))
+        add_report_paragraph(document, "\n\n".join(blocks) or "متنی برای این منبع ثبت نشده است.")
+
+    buzz = document.add_heading("حواشی و شایعات در فضای مجازی", level=2)
+    set_paragraph_rtl(buzz)
+    add_report_paragraph(document, "موارد زیر تفاوت در زاویه پرداخت یا نکات برجسته‌شده در پیام‌های منابع منتخب را نشان می‌دهد. انتساب هر روایت به کانال منتشرکننده حفظ شده است.")
+    seen = set()
+    for source in sources:
+        for item in source.get("items", [])[:3]:
+            excerpt = " ".join((item.get("text") or "").split())
+            if not excerpt:
+                continue
+            fingerprint = normalize_text(excerpt)[:180]
+            if fingerprint in seen:
+                continue
+            seen.add(fingerprint)
+            add_report_paragraph(document, (source.get("title") or "کانال") + ": " + excerpt[:700], "List Bullet")
+
+    scenarios = document.add_heading("سناریو های احتمالی از ادامه روند سوژه", level=2)
+    set_paragraph_rtl(scenarios)
+    add_report_paragraph(document, "این بخش برآورد تحلیلی و مشروط است و نباید به‌عنوان خبر یا پیش‌بینی قطعی خوانده شود.")
+    add_report_paragraph(document, fa_digits("01") + " | تداوم بازتاب: در صورت انتشار اطلاعات تازه یا واکنش رسمی، موضوع می‌تواند در همان کانال‌ها یا منابع دیگر دوباره برجسته شود.")
+    add_report_paragraph(document, fa_digits("02") + " | رقابت روایت‌ها: اگر منابع با ارزیابی‌های متفاوت به موضوع بپردازند، محور اختلاف روایت‌ها ممکن است از اصل رویداد به تفسیر پیامدهای آن منتقل شود.")
+    add_report_paragraph(document, fa_digits("03") + " | فروکش بازتاب: اگر خبر تکمیلی یا واکنش تازه‌ای منتشر نشود، احتمال دارد تکرار موضوع در منابع منتخب کاهش یابد.")
+
+    add_report_paragraph(document, "روش گردآوری: پیام‌های کانال‌های ثبت‌شده در بازه انتخابی کاربر. معیار شناسایی سوژه مشترک، شباهت متنی و تکرار در دست‌کم دو کانال مستقل است. این معیار معادل آمار بازدید یا وایرال‌شدن قطعی نیست.")
+    output = io.BytesIO()
+    document.save(output)
+    return output.getvalue()
+
+@app.post("/api/report")
+def download_topic_report(body: ReportRequest):
+    minimum = int(search_meta.get("min_channels", 2))
+    topics_now = build_topics(current_search, minimum)
+    if body.topic_index >= len(topics_now):
+        raise HTTPException(404, "سوژه انتخاب‌شده دیگر در یافته‌های فعال وجود ندارد؛ جست‌وجو را دوباره اجرا کن.")
+    topic = topics_now[body.topic_index]
+    payload = build_topic_docx(topic, search_meta)
+    file_name = "Rasadnameh-topic-" + str(body.topic_index + 1) + ".docx"
+    encoded = quote(file_name)
+    return StreamingResponse(io.BytesIO(payload),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition":f"attachment; filename={file_name}; filename*=UTF-8''{encoded}"})
 
 def self_test():
     initialize_database()
