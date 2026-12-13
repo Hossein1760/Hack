@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="o" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#103e62"/><stop offset="1" stop-color="#071728"/></linearGradient>
+ <linearGradient id="g" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#16864b"/><stop offset=".5" stop-color="#f6f7f1"/><stop offset="1" stop-color="#d52735"/></linearGradient>
+ <filter id="s"><feGaussianBlur stdDeviation="9"/></filter>
+</defs>
+<rect width="512" height="512" rx="88" fill="#050a12"/>
+<ellipse cx="256" cy="292" rx="216" ry="172" fill="url(#o)" stroke="#238fc1" stroke-width="12"/>
+<ellipse cx="256" cy="292" rx="180" ry="137" fill="#d9d4c6" stroke="#607f92" stroke-width="5"/>
+<path d="M92 288 124 241 166 232 181 197 221 190 240 151 269 166 290 207 326 212 350 242 399 254 417 300 383 342 345 358 311 396 270 382 235 405 197 376 154 369 119 332Z" fill="#188c4c" stroke="#07552f" stroke-width="9"/>
+<path d="M102 397Q176 332 238 249Q264 219 295 251Q321 274 357 215" fill="none" stroke="#e8f4ec" stroke-width="26" stroke-linecap="round"/>
+<path d="M100 419Q177 350 244 264Q269 239 299 270Q325 292 367 231" fill="none" stroke="url(#g)" stroke-width="18" stroke-linecap="round"/>
+<g fill="none" stroke="#6fe5c9" opacity=".8"><circle cx="258" cy="292" r="95" stroke-width="2"/><circle cx="258" cy="292" r="65" stroke-width="2"/><circle cx="258" cy="292" r="34" stroke-width="2"/></g>
+<circle cx="258" cy="292" r="14" fill="#8affdb" filter="url(#s)"/><circle cx="258" cy="292" r="7" fill="#f3fff9"/>
+<path d="M88 180Q165 128 248 145T422 92" fill="none" stroke="#50e0c2" stroke-width="8" stroke-linecap="round"/>
+<path d="M88 180Q165 128 248 145T422 92" fill="none" stroke="#a3ffe6" stroke-width="2" stroke-dasharray="4 12"/>
+<g fill="#eaf7ff"><circle cx="88" cy="180" r="8"/><circle cx="422" cy="92" r="8"/></g>
+<text x="256" y="476" text-anchor="middle" fill="#dbeaf3" font-family="Tahoma,sans-serif" font-size="26" font-weight="700">اتاق رصد تبیین</text>
+</svg>
