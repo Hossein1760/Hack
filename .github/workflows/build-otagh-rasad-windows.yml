@@ -3,7 +3,7 @@ name: Build Otagh Rasad Tabyeen for Windows
 on:
   push:
     branches:
-      - oтаг-rasad-windows-build
+      - otagh-rasad-windows-build
     paths:
       - "otagh-rasad/**"
       - ".github/workflows/build-otagh-rasad-windows.yml"
