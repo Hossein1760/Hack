@@ -1,1 +1,1 @@
-Final build refresh: check UI controls, Doran font, bundled app.js, and executable self-test.
+v7 build trigger: verify Telegram date-range retrieval, topic grouping, ZIP bank import/export and DOCX report generation.
