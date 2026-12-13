@@ -1,7 +1,10 @@
 import unittest
-from server import similarity, build_topics, dpapi_transform, build_topic_docx
-from zipfile import ZipFile
 from io import BytesIO
+from zipfile import ZipFile
+
+import server
+from PIL import Image
+from server import similarity, build_topics, dpapi_transform, build_topic_docx
 
 class TopicTests(unittest.TestCase):
     def row(self, text, channel):
@@ -13,6 +16,8 @@ class TopicTests(unittest.TestCase):
             "published_at": "2026-12-13T10:00:00+00:00",
             "media_path": None,
             "media_type": None,
+            "media_size": 0,
+            "views": 0,
             "link": "https://t.me/" + channel + "/1",
         }
 
@@ -27,6 +32,7 @@ class TopicTests(unittest.TestCase):
         self.assertEqual(groups[0]["channel_count"], 2)
         self.assertEqual(groups[0]["post_count"], 2)
         self.assertEqual(len(groups[0]["sources"]), 2)
+        self.assertEqual(len(groups[0]["id"]), 16)
 
     def test_unrelated_posts_are_not_reported_as_topics(self):
         rows = [
@@ -65,6 +71,30 @@ class TopicTests(unittest.TestCase):
             self.assertIn("مواضع رسانه‌ها و کانال‌های خبری", xml)
             self.assertIn("حواشی و شایعات در فضای مجازی", xml)
             self.assertIn("سناریو های احتمالی از ادامه روند سوژه", xml)
+
+    def test_report_embeds_media_from_the_selected_topic(self):
+        server.MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+        image_path = server.MEDIA_DIR / "test-report-media.jpg"
+        try:
+            Image.new("RGB", (240, 160), (32, 90, 130)).save(image_path, format="JPEG")
+            rows = [
+                self.row("گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد", "channel_a"),
+                self.row("گزارش جدید درباره مذاکرات ایران و آمریکا منتشر شد", "channel_b"),
+            ]
+            rows[0]["media_path"] = image_path.name
+            rows[0]["media_type"] = "image"
+            rows[0]["media_size"] = image_path.stat().st_size
+            rows[0]["views"] = 1200
+            server.current_search = rows
+            topic = build_topics(rows)[0]
+            self.assertEqual(topic["media"][0]["views"], 1200)
+            payload = build_topic_docx(topic, {"start_date":"2026-12-01","end_date":"2026-12-13"})
+            with ZipFile(BytesIO(payload)) as archive:
+                media_files = [name for name in archive.namelist() if name.startswith("word/media/")]
+                self.assertTrue(media_files, "The report should contain an embedded image.")
+        finally:
+            server.current_search = []
+            image_path.unlink(missing_ok=True)
 
 if __name__ == "__main__":
     unittest.main()
