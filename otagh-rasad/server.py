@@ -788,7 +788,7 @@ async def import_bank(file: UploadFile = File(...)):
                     break
                 total += len(chunk)
                 if total > MAX_BANK_BYTES:
-                    raise HTTPException(413, "حجم فایل بانک از سقف یک گیگابایت بیشتر است.")
+                    raise HTTPException(413, "حجم فایل بانک از سقف هشت گیگابایت بیشتر است.")
                 target.write(chunk)
         with zipfile.ZipFile(tmp_file, "r") as archive:
             names = archive.namelist()
@@ -947,7 +947,8 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
     all_items.sort(key=lambda x:x[0])
     for index, (published, channel_name, item) in enumerate(all_items[:12], start=1):
         try:
-            stamp = datetime.fromisoformat(published.replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            report_tz = timezone(timedelta(minutes=-int(meta.get("tz_offset_minutes", 0) or 0)))
+            stamp = datetime.fromisoformat(published.replace("Z", "+00:00")).astimezone(report_tz).strftime("%Y-%m-%d %H:%M")
         except Exception:
             stamp = published
         excerpt = (item.get("text") or "پیام رسانه‌ای بدون متن").strip()
@@ -994,13 +995,12 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
 
 @app.post("/api/report")
 def download_topic_report(body: ReportRequest):
-    minimum = int(search_meta.get("min_channels", 2))
     topics_now = build_topics(current_search, body.min_channels)
     topic = next((x for x in topics_now if str(x.get("id")) == body.topic_id), None)
     if topic is None:
         raise HTTPException(404, "سوژه انتخاب‌شده دیگر در یافته‌های فعال وجود ندارد؛ جست‌وجو را دوباره اجرا کن.")
     payload = build_topic_docx(topic, search_meta)
-    file_name = "Rasadnameh-topic-" + re.sub(r"[^A-Za-z0-9_-]+", "-", str(topic.get("title") or "topic"))[:60].strip("-") + ".docx"
+    file_name = "Rasadnameh-topic-" + str(topic.get("id", "topic"))[:12] + ".docx"
     encoded = quote(file_name)
     return StreamingResponse(io.BytesIO(payload),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
