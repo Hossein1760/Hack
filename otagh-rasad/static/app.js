@@ -120,10 +120,10 @@ function renderTopic(topic) {
     '<h4>رسانه‌های برتر این سوژه</h4>' + topicMedia(media) +
     '<div class="head"><h4>هر رسانه چه گفته است؟</h4><span class="pill">' + sources.length + ' منبع مستقل</span></div>' +
     '<div class="source-list">' + sources.map(renderSource).join("") + '</div>' +
-    '<div class="topic-actions"><button class="primary" data-report-index="' + Number(topic.id) +
+    '<div class="topic-actions"><button class="primary" data-report-id="' + esc(topic.id) +
       '" data-report-min="' + Number($("topicThreshold")?.value || $("minChannels")?.value || 2) +
       '">▤ تهیه رصدنامه Word برای این سوژه</button>' +
-    '<button class="ghost" data-copy-topic="' + Number(topic.id) + '">کپی عنوان سوژه</button></div>' +
+    '<button class="ghost" data-copy-topic="' + esc(topic.id) + '">کپی عنوان سوژه</button></div>' +
     '</article>';
 }
 async function refreshStatus() {
