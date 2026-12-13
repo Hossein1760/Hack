@@ -255,8 +255,9 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
         })
 
     result.sort(key=lambda x:(x["channel_count"], x["post_count"], x["newest"]), reverse=True)
-    for index, topic in enumerate(result):
-        topic["id"] = index
+    for topic in result:
+        signature = normalize_text(topic["title"]) + "|" + "|".join(sorted(str(x.get("key") or "") for x in topic["sources"]))
+        topic["id"] = hashlib.sha1(signature.encode("utf-8")).hexdigest()[:16]
     return result
 
 def normalize_channel(value: str) -> str:
@@ -721,11 +722,10 @@ def posts(q: str = "", limit: int = 150):
 
 @app.get("/api/topics")
 def topics(q: str = "", min_channels: int = 2, limit: int = 100):
-    rows = current_search
+    found = build_topics(current_search, max(2, min(30, min_channels)))
     if q.strip():
         needle = normalize_text(q)
-        rows = [r for r in rows if needle in normalize_text((r.get("text") or "") + " " + (r.get("channel_title") or "") + " " + (r.get("channel_username") or ""))]
-    found = build_topics(rows, max(2, min(30, min_channels)))
+        found = [topic for topic in found if needle in normalize_text(topic.get("title", "") + " " + topic.get("sample", "") + " " + " ".join(topic.get("channels", [])) + " " + " ".join(item.get("text", "") for source in topic.get("sources", []) for item in source.get("items", [])))]
     return {"items": found[:max(1, min(limit, 500))], "min_channels": max(2, min(30, min_channels))}
 
 @app.get("/api/export.csv")
@@ -906,7 +906,7 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
         style._element.rPr.rFonts.set(qn("w:eastAsia"), "Doran")
 
     add_report_paragraph(document, "رصدنامه موضوعی")
-    add_report_paragraph(document, "شماره " + fa_digits(str(topic.get("id", 0) + 1)))
+    add_report_paragraph(document, "شناسه سوژه " + str(topic.get("id", ""))[:8])
     add_report_paragraph(document, datetime.now().strftime("%Y/%m/%d"))
     heading = document.add_heading(topic.get("title") or "سوژه پرتکرار رسانه‌ای", level=1)
     set_paragraph_rtl(heading)
@@ -996,11 +996,11 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
 def download_topic_report(body: ReportRequest):
     minimum = int(search_meta.get("min_channels", 2))
     topics_now = build_topics(current_search, body.min_channels)
-    topic = next((x for x in topics_now if int(x.get("id", -1)) == body.topic_index), None)
+    topic = next((x for x in topics_now if str(x.get("id")) == body.topic_id), None)
     if topic is None:
         raise HTTPException(404, "سوژه انتخاب‌شده دیگر در یافته‌های فعال وجود ندارد؛ جست‌وجو را دوباره اجرا کن.")
     payload = build_topic_docx(topic, search_meta)
-    file_name = "Rasadnameh-topic-" + str(body.topic_index + 1) + ".docx"
+    file_name = "Rasadnameh-topic-" + re.sub(r"[^A-Za-z0-9_-]+", "-", str(topic.get("title") or "topic"))[:60].strip("-") + ".docx"
     encoded = quote(file_name)
     return StreamingResponse(io.BytesIO(payload),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
