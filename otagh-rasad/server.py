@@ -1,21 +1,26 @@
 from __future__ import annotations
 
-import asyncio, csv, ctypes, io, json, logging, os, re, sqlite3, sys, threading, webbrowser
+import asyncio, csv, ctypes, hashlib, io, json, logging, os, re, sqlite3, sys, threading, webbrowser, zipfile, uuid
 from ctypes import wintypes
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, UploadFile, File
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from docx import Document
+from docx.shared import Inches, Pt
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError
 from telethon.tl.types import Channel
 
-APP_VERSION = "6.1.0"
+APP_VERSION = "7.0.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -26,11 +31,13 @@ else:
 STATIC_DIR = RESOURCE_DIR / "static"
 INDEX_FILE = RESOURCE_DIR / "index.html"
 MEDIA_DIR = USER_DIR / "media"
+BANK_DIR = USER_DIR / "banks"
 DB_FILE = USER_DIR / "rasad.db"
 SESSION_FILE = USER_DIR / "telegram_user"
 CONFIG_FILE = USER_DIR / "telegram_config.dpapi"
 POLL_SECONDS = 120
-MAX_MEDIA_BYTES = 20 * 1024 * 1024
+MAX_MEDIA_BYTES = 50 * 1024 * 1024
+MAX_BANK_BYTES = 1024 * 1024 * 1024
 
 api_id: int | None = None
 api_hash: str | None = None
@@ -41,6 +48,10 @@ monitoring = False
 monitor_task: asyncio.Task | None = None
 last_poll: str | None = None
 poll_lock = asyncio.Lock()
+search_lock = asyncio.Lock()
+current_search: list[dict] = []
+search_meta: dict = {}
+bank_directories: dict[str, Path] = {}
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
