@@ -64,7 +64,7 @@ jobs:
       - name: Build standalone single-file EXE
         working-directory: otagh-rasad
         run: |
-          pyinstaller --noconfirm --clean --onefile --console --name OtaghRasadTabyeen --add-data "index.html;." --add-data "static;static" --collect-all telethon --collect-all uvicorn --collect-all fastapi --collect-all starlette --collect-all pydantic --hidden-import=uvicorn.logging --hidden-import=uvicorn.loops.auto --hidden-import=uvicorn.protocols.http.auto --hidden-import=uvicorn.lifespan.on server.py
+          pyinstaller --noconfirm --clean --onefile --console --name OtaghRasadTabyeen --add-data "index.html;." --add-data "static;static" --collect-all telethon --collect-all uvicorn --collect-all fastapi --collect-all starlette --collect-all pydantic --collect-all docx --collect-all lxml --collect-all multipart --hidden-import=uvicorn.logging --hidden-import=uvicorn.loops.auto --hidden-import=uvicorn.protocols.http.auto --hidden-import=uvicorn.lifespan.on server.py
         shell: pwsh
       - name: Run packaged executable smoke test
         working-directory: otagh-rasad
