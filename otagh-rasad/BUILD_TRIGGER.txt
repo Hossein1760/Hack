@@ -1,1 +1,1 @@
-Final v7 package: date-range Telegram topic discovery, independent-channel grouping, media view ranking, downloads, ZIP research banks, stable topic-specific DOCX and embedded report images. Validate frontend, Python tests and EXE before release.
+Search responsiveness fix: scan up to eight Telegram channels concurrently; each channel has a 45-second timeout; media download has a 12-second timeout; per-channel scan capped at 500 messages. Failed/slow channels are reported without blocking other sources.
