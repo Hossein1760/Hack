@@ -415,12 +415,146 @@ async def status():
     connected = bool(client and client.is_connected() and await client.is_user_authorized())
     with db() as con:
         channels = con.execute("SELECT COUNT(*) FROM channels").fetchone()[0]
-        posts = con.execute("SELECT COUNT(*) FROM posts").fetchone()[0]
-        rows = [dict(r) for r in con.execute("SELECT * FROM posts ORDER BY published_at DESC LIMIT 600")]
-    return {"connected":connected,"monitoring":monitoring,"channel_count":channels,
-            "post_count":posts,"topic_count":len(build_topics(rows)),"last_poll":last_poll}
+    topics_now = build_topics(current_search, int(search_meta.get("min_channels", 2))) if current_search else []
+    return {
+        "connected": connected,
+        "monitoring": False,
+        "channel_count": channels,
+        "post_count": len(current_search),
+        "topic_count": len(topics_now),
+        "last_poll": search_meta.get("searched_at"),
+        "search_active": bool(current_search),
+        "search_meta": search_meta
+    }
+
+def parse_search_dates(body: SearchRequest) -> tuple[datetime, datetime]:
+    try:
+        start_date = date.fromisoformat(body.start_date)
+        end_date = date.fromisoformat(body.end_date)
+    except ValueError:
+        raise HTTPException(400, "تاریخ شروع یا پایان معتبر نیست.")
+    if end_date < start_date:
+        raise HTTPException(400, "تاریخ پایان نباید پیش از تاریخ شروع باشد.")
+    if (end_date - start_date).days > 365:
+        raise HTTPException(400, "بازه هر جست‌وجو حداکثر می‌تواند یک سال باشد.")
+    local_tz = timezone(timedelta(minutes=-body.tz_offset_minutes))
+    start_dt = datetime.combine(start_date, time.min).replace(tzinfo=local_tz).astimezone(timezone.utc)
+    end_dt = datetime.combine(end_date + timedelta(days=1), time.min).replace(tzinfo=local_tz).astimezone(timezone.utc) - timedelta(microseconds=1)
+    return start_dt, end_dt
+
+def clear_unsaved_search_media() -> None:
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    for item in MEDIA_DIR.glob("search_*"):
+        try:
+            if item.is_file():
+                item.unlink()
+        except OSError:
+            logging.exception("Could not clear previous unsaved search media: %s", item)
+
+async def scan_channel_for_range(tg: TelegramClient, row: dict, start_dt: datetime, end_dt: datetime, limit: int) -> list[dict]:
+    entity = await tg.get_entity(row["username"])
+    if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
+        raise ValueError("این منبع کانال عمومی قابل مشاهده نیست.")
+    found = []
+    async for msg in tg.iter_messages(entity, offset_date=end_dt + timedelta(seconds=1), limit=limit):
+        if not msg or not msg.id:
+            continue
+        published_dt = msg.date.astimezone(timezone.utc) if msg.date else utc_now()
+        if published_dt < start_dt:
+            break
+        if published_dt > end_dt:
+            continue
+        text_value = " ".join((msg.message or "").split())
+        if not text_value and not msg.media:
+            continue
+        media_type, saved_path, media_size = None, None, 0
+        file_info = getattr(msg, "file", None)
+        mime = getattr(file_info, "mime_type", None)
+        if msg.photo or (mime and mime.startswith("image/")):
+            media_type = "image"
+        elif mime and mime.startswith("video/"):
+            media_type = "video"
+        if media_type and file_info:
+            media_size = int(getattr(file_info, "size", 0) or 0)
+            if 0 < media_size <= MAX_MEDIA_BYTES:
+                ext = getattr(file_info, "ext", None) or (".jpg" if media_type == "image" else ".mp4")
+                ext = re.sub(r"[^A-Za-z0-9.]", "", ext) or (".jpg" if media_type == "image" else ".mp4")
+                safe = re.sub(r"[^A-Za-z0-9_-]", "_", row["username"])
+                target = MEDIA_DIR / ("search_" + safe + "_" + str(msg.id) + ext)
+                try:
+                    if not target.exists():
+                        await tg.download_media(msg, file=str(target))
+                    if target.exists():
+                        saved_path = target.name
+                except Exception:
+                    logging.exception("Media download failed for %s/%s", row["username"], msg.id)
+        link = "https://t.me/" + row["username"] + "/" + str(msg.id)
+        found.append({
+            "channel_id": row["id"],
+            "channel_username": row["username"],
+            "channel_title": getattr(entity, "title", None) or row.get("title") or ("@" + row["username"]),
+            "message_id": msg.id,
+            "text": text_value,
+            "published_at": published_dt.isoformat(),
+            "link": link,
+            "media_type": media_type,
+            "media_path": saved_path,
+            "media_size": media_size,
+            "bank_id": None
+        })
+    with db() as con:
+        con.execute("UPDATE channels SET title=?,entity_id=?,accessible=1,status='دسترسی تأیید شد' WHERE id=?",
+                    (getattr(entity, "title", None), str(entity.id), row["id"]))
+    return found
+
+@app.post("/api/search")
+async def run_search(body: SearchRequest):
+    global current_search, search_meta
+    tg = await get_client()
+    if not await tg.is_user_authorized():
+        raise HTTPException(401, "ابتدا حساب تلگرام را متصل کن.")
+    with db() as con:
+        channels = [dict(x) for x in con.execute("SELECT * FROM channels ORDER BY id")]
+    if not channels:
+        raise HTTPException(400, "هنوز کانالی در مدیریت منابع ثبت نشده است.")
+    start_dt, end_dt = parse_search_dates(body)
+    async with search_lock:
+        current_search = []
+        search_meta = {}
+        clear_unsaved_search_media()
+        errors = []
+        for row in channels:
+            try:
+                current_search.extend(await scan_channel_for_range(tg, row, start_dt, end_dt, body.max_per_channel))
+            except Exception as exc:
+                logging.exception("Date range search failed for %s", row["username"])
+                errors.append({"channel": row["username"], "error": str(exc)[:180]})
+                with db() as con:
+                    con.execute("UPDATE channels SET accessible=0,status=? WHERE id=?",
+                                ("خطا: " + str(exc)[:120], row["id"]))
+        current_search.sort(key=lambda x:x.get("published_at", ""), reverse=True)
+        search_meta = {
+            "start_date": body.start_date,
+            "end_date": body.end_date,
+            "min_channels": body.min_channels,
+            "scanned_channels": len(channels),
+            "successful_channels": len(channels) - len(errors),
+            "searched_at": now_iso(),
+            "errors": errors
+        }
+    topics_found = build_topics(current_search, body.min_channels)
+    return {
+        "ok": True,
+        "message": str(len(current_search)) + " پیام در بازه انتخابی دریافت شد؛ " + str(len(topics_found)) + " سوژه مشترک شناسایی شد.",
+        "post_count": len(current_search),
+        "topic_count": len(topics_found),
+        "channel_count": len(channels),
+        "errors": errors,
+        "search_meta": search_meta
+    }
 
 @app.post("/api/tg/send-code")
+
 async def send_code(body:TelegramSetup):
     global api_id, api_hash, phone_number, pending_code_hash
     api_id, api_hash, phone_number = body.api_id, body.api_hash.strip(), body.phone.strip()
