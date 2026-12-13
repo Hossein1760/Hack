@@ -38,7 +38,7 @@ SESSION_FILE = USER_DIR / "telegram_user"
 CONFIG_FILE = USER_DIR / "telegram_config.dpapi"
 POLL_SECONDS = 120
 MAX_MEDIA_BYTES = 50 * 1024 * 1024
-MAX_MEDIA_FILES_PER_CHANNEL = 40
+MAX_MEDIA_FILES_PER_CHANNEL = 10
 MAX_BANK_BYTES = 8 * 1024 * 1024 * 1024
 
 api_id: int | None = None
@@ -204,7 +204,8 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
                     "link": item.get("link"),
                     "media_type": item.get("media_type"),
                     "media_url": media_url_for(item),
-                    "media_size": int(item.get("media_size") or 0)
+                    "media_size": int(item.get("media_size") or 0),
+                    "views": int(item.get("views") or 0)
                 })
                 if item.get("media_path") and media_url_for(item):
                     media_candidates.append({
@@ -213,6 +214,7 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
                         "channel": title,
                         "published_at": item.get("published_at"),
                         "size": int(item.get("media_size") or 0),
+                        "views": int(item.get("views") or 0),
                         "link": item.get("link")
                     })
             sources.append({
@@ -225,7 +227,7 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
             })
 
         sources.sort(key=lambda x: x.get("newest") or "", reverse=True)
-        media_candidates.sort(key=lambda x:(x.get("size", 0), x.get("type") == "video"), reverse=True)
+        media_candidates.sort(key=lambda x:(x.get("views", 0), x.get("size", 0), x.get("type") == "video"), reverse=True)
         unique_media = []
         seen_media = set()
         for item in media_candidates:
@@ -513,6 +515,7 @@ async def scan_channel_for_range(tg: TelegramClient, row: dict, start_dt: dateti
             "media_type": media_type,
             "media_path": saved_path,
             "media_size": media_size,
+            "views": int(getattr(msg, "views", 0) or 0),
             "bank_id": None
         })
     with db() as con:
