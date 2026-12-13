@@ -1,1 +1,1 @@
-v7 build trigger: verify Telegram date-range retrieval, topic grouping, ZIP bank import/export and DOCX report generation.
+Final v7 package: date-range Telegram topic discovery, independent-channel grouping, media view ranking, downloads, ZIP research banks, stable topic-specific DOCX and embedded report images. Validate frontend, Python tests and EXE before release.
