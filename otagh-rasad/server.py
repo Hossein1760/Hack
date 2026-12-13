@@ -451,6 +451,12 @@ def export_csv():
 
 def self_test():
     initialize_database()
+    assert INDEX_FILE.is_file(), f"Missing bundled UI: {INDEX_FILE}"
+    assert (STATIC_DIR / "app.js").is_file(), "Missing interactive application script"
+    doran_file = STATIC_DIR / "Doran.ttf"
+    assert doran_file.is_file() and doran_file.stat().st_size > 10000, "Missing or incomplete Doran font"
+    ui_source = INDEX_FILE.read_text(encoding="utf-8")
+    assert '/static/app.js' in ui_source and '/static/Doran.ttf' in ui_source, "UI does not reference its bundled JS and Doran font"
     assert similarity("گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد",
                       "گزارش جدید درباره مذاکرات ایران و آمریکا منتشر شد") > 0.2
     rows=[
