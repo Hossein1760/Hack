@@ -388,5 +388,20 @@ class TopicTests(unittest.TestCase):
         self.assertIn('fetch("/api/manual/report"', script)
 
 
+
+    def test_professional_welcome_screen_and_transparent_logo(self):
+        html = server.INDEX_FILE.read_text(encoding="utf-8")
+        self.assertIn('id="welcomeScreen"', html)
+        self.assertIn('id="enterApplication"', html)
+        self.assertIn('سامانه پایش و رصد سوژه‌های فضای مجازی', html)
+        self.assertIn('اتاق رصد تبیین', html)
+        self.assertIn('تولید و توسعه: حسین روحی', html)
+        logo = (server.STATIC_DIR / "logo.svg").read_text(encoding="utf-8")
+        self.assertIn('id="remove-dark-background"', logo)
+        self.assertIn('filter="url(#remove-dark-background)"', logo)
+        script = (server.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn('enterButton.addEventListener("click", enter)', script)
+        self.assertIn('$("appShell").style.visibility = "visible"', script)
+
 if __name__ == "__main__":
     unittest.main()
