@@ -1884,7 +1884,7 @@ def build_topic_docx(topic: dict, meta: dict, include_all: bool = False) -> byte
     add_report_paragraph(document, "روایت‌ها و برجسته‌سازی‌های رسانه‌ای")
     seen = set()
     for source in sources:
-        for item in (source.get("items", []) if include_all else source.get("items", [])[:3]):
+        for item in source.get("items", [])[:3]:
             excerpt = " ".join((item.get("text") or "").split())
             if not excerpt:
                 continue
@@ -1892,7 +1892,7 @@ def build_topic_docx(topic: dict, meta: dict, include_all: bool = False) -> byte
             if fingerprint in seen:
                 continue
             seen.add(fingerprint)
-            add_report_bullet(document, (source.get("title") or "کانال") + ": " + (excerpt if include_all else excerpt[:700]))
+            add_report_bullet(document, (source.get("title") or "کانال") + ": " + excerpt[:700])
 
     scenarios = document.add_heading("سناریو های احتمالی از ادامه روند سوژه", level=2)
     set_paragraph_rtl(scenarios)
