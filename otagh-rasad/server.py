@@ -132,6 +132,12 @@ def normalize_text(value: str) -> str:
     value = re.sub(r"[\u064b-\u065f\u0670]", "", value)
     return " ".join(value.lower().split())
 
+
+def clean_message_text(value: str) -> str:
+    """Preserve Telegram paragraph/headline boundaries for event extraction."""
+    lines = [re.sub(r"\s+", " ", line).strip() for line in (value or "").splitlines() if line.strip()]
+    return "\n".join(lines)
+
 WORD_ALIASES = {
     "مذاکرات":"مذاکره", "اعتراضات":"اعتراض", "انتخابات":"انتخاب",
     "تحریمات":"تحریم", "گفتگوها":"گفتگو", "گفت‌وگوها":"گفتگو"
@@ -514,11 +520,11 @@ def event_pair_score(left: dict, right: dict) -> float:
     if left.get("recipients") and right.get("recipients") and not shared_recipients:
         return 0.0
     if left["entities"] and right["entities"] and not shared_entities:
-        return 0.0
+        if not (shared_anchors and followup and shared_locations):
+            return 0.0
     if left.get("locations") and right.get("locations") and not shared_locations:
         # Distinct named locations are a strong contradiction for one incident.
-        if not shared_anchors:
-            return 0.0
+        return 0.0
 
     if shared_anchors:
         # Two different specific event anchors may coexist in one story, but
@@ -781,7 +787,7 @@ async def fetch_channel(row: dict) -> int:
         if not msg or not msg.id:
             continue
         max_id = max(max_id, msg.id)
-        text = " ".join((msg.message or "").split())
+        text = clean_message_text(msg.message or "")
         kind, saved_path = None, None
         mime = getattr(getattr(msg, "file", None), "mime_type", None)
         if msg.photo:
@@ -1008,7 +1014,7 @@ async def scan_channel_for_range(
             if published_dt > end_dt:
                 continue
 
-            text_value = " ".join((msg.message or "").split())
+            text_value = clean_message_text(msg.message or "")
             if not text_value and not msg.media:
                 continue
             if query_profile and not matches_event_query(text_value, query_profile):
