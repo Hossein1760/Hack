@@ -4,7 +4,7 @@ from zipfile import ZipFile
 
 import server
 from PIL import Image
-from server import similarity, build_topics, dpapi_transform, build_topic_docx
+from server import similarity, build_topics, dpapi_transform, build_topic_docx, parse_keywords, message_matches_keywords
 
 class TopicTests(unittest.TestCase):
     def row(self, text, channel):
@@ -50,6 +50,29 @@ class TopicTests(unittest.TestCase):
 
     def test_arabic_persian_letter_normalization(self):
         self.assertGreater(similarity("عراقچی درباره مذاکرات ایران", "عراقچي درباره مذاكرات ايران"), 0.8)
+
+    def test_topic_reports_shared_keywords(self):
+        rows = [
+            self.row("گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد", "channel_a"),
+            self.row("مذاکرات ایران و آمریکا با واکنش تازه روبه‌رو شد", "channel_b"),
+        ]
+        groups = build_topics(rows)
+        self.assertEqual(len(groups), 1)
+        self.assertIn("مذاکرات", groups[0]["keywords"])
+        self.assertIn("ایران", groups[0]["keywords"])
+
+    def test_keyword_parser_splits_multiple_input_styles(self):
+        self.assertEqual(
+            parse_keywords("تحریم، مذاکرات\\nایران; امریکا"),
+            ["تحریم", "مذاکرات", "ایران", "امریکا"]
+        )
+
+    def test_manual_keyword_search_any_all_and_phrase(self):
+        message = "مذاکرات ایران و آمریکا درباره تحریم‌ها ادامه دارد."
+        self.assertTrue(message_matches_keywords(message, ["مذاکرات", "درگیری"], "any"))
+        self.assertFalse(message_matches_keywords(message, ["مذاکرات", "درگیری"], "all"))
+        self.assertTrue(message_matches_keywords(message, ["مذاکرات", "ایران"], "all"))
+        self.assertTrue(message_matches_keywords(message, ["ایران و آمریکا"], "any"))
 
     def test_dpapi_roundtrip(self):
         value = b"test-secret"
