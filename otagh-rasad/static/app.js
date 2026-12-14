@@ -377,6 +377,11 @@ async function runSearch() {
     $("stopSearch").hidden = true;
     $("stopSearch").disabled = false;
     $("searchProgress").style.display = "none";
+    if (mode === "keywords") {
+      const canExport = Number(state.currentMeta.post_count || 0) > 0;
+      if ($("manualReportBtn")) $("manualReportBtn").disabled = !canExport;
+      if ($("manualSaveBtn")) $("manualSaveBtn").disabled = !canExport;
+    }
   }
 }
 function stopSearch() {
@@ -465,8 +470,8 @@ async function loadManualResults() {
       : '<div class="empty">' + (isManual
           ? "برای این جست‌وجوی دستی پیامی پیدا نشده است."
           : "نتایج جست‌وجوی دستی پس از اجرای جست‌وجو در اینجا به‌صورت کارت خبرگزاری‌ها نمایش داده می‌شود.") + '</div>';
-    if ($("manualReportBtn")) $("manualReportBtn").disabled = !data.post_count;
-    if ($("manualSaveBtn")) $("manualSaveBtn").disabled = !data.post_count;
+    if ($("manualReportBtn")) $("manualReportBtn").disabled = !data.post_count || state.busy;
+    if ($("manualSaveBtn")) $("manualSaveBtn").disabled = !data.post_count || state.busy;
   } catch (error) {
     $("postList").innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
   }
