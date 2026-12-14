@@ -452,7 +452,7 @@ async function loadManualResults() {
     state.manualSources = data.sources || [];
     state.manualQueryText = data.query_text || state.currentMeta.query_text || "";
     const isManual = state.currentMeta.mode === "keywords" || Boolean(data.query_text);
-    if ($("manualSearchActions")) $("manualSearchActions").style.display = isManual && data.post_count ? "flex" : "none";
+    if ($("manualSearchActions")) $("manualSearchActions").style.display = isManual && data.post_count ? "" : "none";
     if ($("manualSearchMeta")) {
       $("manualSearchMeta").innerHTML = isManual
         ? '<b>موضوع جست‌وجو:</b> ' + esc(state.manualQueryText || "جست‌وجوی دستی") +
