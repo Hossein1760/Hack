@@ -377,7 +377,16 @@ async def fetch_channel(row: dict) -> int:
     tg = await get_client()
     if not await tg.is_user_authorized():
         raise HTTPException(401, "حساب تلگرام متصل نیست.")
-    entity = await tg.get_entity(row["username"])
+    while True:
+        try:
+            entity = await tg.get_entity(row["username"])
+            break
+        except FloodWaitError as exc:
+            delay = max(1, int(getattr(exc, "seconds", 1)) + 1)
+            logging.warning("Telegram FloodWait resolving %s: waiting %s seconds", row["username"], delay)
+            if on_wait:
+                await on_wait(delay)
+            await asyncio.sleep(delay)
     if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
         raise ValueError("این شناسه، کانال عمومی قابل مشاهده نیست.")
     last_id = int(row["last_message_id"] or 0)
