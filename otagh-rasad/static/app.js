@@ -749,6 +749,19 @@ function saveFont(font) {
 }
 
 function bindEvents() {
+  const enterButton = $("enterApplication");
+  if (enterButton) {
+    const enter = () => {
+      $("welcomeScreen").style.display = "none";
+      $("appShell").style.visibility = "visible";
+      $("appShell").setAttribute("aria-hidden", "false");
+      setPage("dashboard");
+    };
+    enterButton.addEventListener("click", enter);
+    enterButton.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); enter(); }
+    });
+  }
   document.querySelectorAll(".nav [data-page]").forEach(button => button.addEventListener("click", () => setPage(button.dataset.page)));
   document.querySelectorAll("[data-go]").forEach(button => button.addEventListener("click", () => setPage(button.dataset.go)));
   $("themeOptions").addEventListener("click", event => {
