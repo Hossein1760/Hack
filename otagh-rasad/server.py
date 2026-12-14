@@ -226,7 +226,8 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
 
         # فقط گروه‌هایی بررسی می‌شوند که دست‌کم یکی از کلیدواژه‌های نسبتاً
         # اختصاصی پیام را دارند؛ از مقایسه هر پیام با تمام گروه‌ها جلوگیری می‌شود.
-        rare_words = sorted(words, key=lambda word: len(token_groups.get(word, ())))[:6]
+        known_words = [word for word in words if token_groups.get(word)]
+        rare_words = sorted(known_words, key=lambda word: len(token_groups.get(word, ())))[:8]
         candidate_ids: set[int] = set()
         for word in rare_words:
             candidate_ids.update(token_groups.get(word, set()))
