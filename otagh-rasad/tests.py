@@ -287,12 +287,66 @@ class TopicTests(unittest.TestCase):
         self.assertIn('id="stopSearch"', html)
         self.assertIn('id="coverageModal"', html)
         self.assertIn("ig-topic-card", html)
+        self.assertIn('id="searchChannelPicker"', html)
+        self.assertIn('id="selectAllChannels"', html)
+        self.assertIn('id="clearAllChannels"', html)
+        self.assertIn("انتخاب کانال‌های مورد بررسی", html)
         script = (server.STATIC_DIR / "app.js").read_text(encoding="utf-8")
         self.assertIn("function stopSearch()", script)
         self.assertIn("function openCoverage(", script)
+        self.assertIn("channel_ids:selectedChannelIds", script)
+        self.assertIn("localStorage.setItem(\"otagh-rasad-selected-channels\"", script)
 
-    def test_channel_capacity_is_explicitly_one_hundred(self):
-        self.assertEqual(server.MAX_CHANNELS, 100)
+    def test_channel_capacity_includes_default_directory_and_room_for_custom_sources(self):
+        self.assertEqual(server.MAX_CHANNELS, 150)
+
+    def test_default_news_channel_directory_has_53_unique_full_link_sources(self):
+        self.assertEqual(len(server.DEFAULT_NEWS_CHANNELS), 53)
+        handles = [username.lower() for _category, _title, username in server.DEFAULT_NEWS_CHANNELS]
+        self.assertEqual(len(handles), len(set(handles)))
+        for _category, _title, username in server.DEFAULT_NEWS_CHANNELS:
+            self.assertRegex(username, r"^[A-Za-z0-9_]{5,64}$")
+
+    def test_default_news_channels_are_seeded_without_telegram_connection(self):
+        import tempfile
+        from pathlib import Path
+        original = {
+            "USER_DIR":server.USER_DIR,
+            "MEDIA_DIR":server.MEDIA_DIR,
+            "DB_FILE":server.DB_FILE,
+            "CONFIG_FILE":server.CONFIG_FILE,
+        }
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                root = Path(temp_dir)
+                server.USER_DIR = root
+                server.MEDIA_DIR = root / "media"
+                server.DB_FILE = root / "test.db"
+                server.CONFIG_FILE = root / "config.dpapi"
+                server.initialize_database()
+                with server.db() as con:
+                    rows = [dict(row) for row in con.execute("SELECT * FROM channels")]
+                self.assertEqual(len(rows), 53)
+                self.assertTrue(all(row["category"] for row in rows))
+                self.assertTrue(all(row["username"] for row in rows))
+                self.assertTrue(all(not row["accessible"] for row in rows))
+        finally:
+            server.USER_DIR = original["USER_DIR"]
+            server.MEDIA_DIR = original["MEDIA_DIR"]
+            server.DB_FILE = original["DB_FILE"]
+            server.CONFIG_FILE = original["CONFIG_FILE"]
+
+    def test_search_uses_only_selected_channel_ids(self):
+        available = [
+            {"id":1,"username":"one"},
+            {"id":2,"username":"two"},
+            {"id":3,"username":"three"},
+        ]
+        selected = server.select_channels_for_search(available, [1,3])
+        self.assertEqual([row["id"] for row in selected], [1,3])
+        with self.assertRaises(server.HTTPException) as error:
+            server.select_channels_for_search(available, [])
+        self.assertEqual(error.exception.status_code, 400)
 
 
     def test_report_includes_followup_relation_label(self):
