@@ -1112,7 +1112,8 @@ def list_channels():
     with db() as con:
         rows=[dict(r) for r in con.execute("SELECT * FROM channels ORDER BY id DESC")]
     return {"items":[{"id":r["id"],"username":"@"+r["username"],"title":r["title"],
-                      "status":r["status"],"accessible":bool(r["accessible"])} for r in rows]}
+                      "status":r["status"],"accessible":bool(r["accessible"])} for r in rows],
+            "count":len(rows), "max_channels":MAX_CHANNELS}
 
 @app.post("/api/channels")
 async def add_channel(body:ChannelInput):
