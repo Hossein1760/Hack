@@ -1465,7 +1465,8 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
         except Exception:
             stamp = published
         excerpt = (item.get("text") or "پیام رسانه‌ای بدون متن").strip()
-        add_report_numbered_paragraph(document, index, stamp + " | " + channel_name + " | " + excerpt[:650])
+        relation_label = item.get("relation_label") or RELATION_LABELS.get(classify_relation(item.get("text") or ""), "گزارش مستقیم")
+        add_report_numbered_paragraph(document, index, stamp + " | " + channel_name + " | " + relation_label + " | " + excerpt[:650])
 
     voices = document.add_heading("مواضع رسانه‌ها و کانال‌های خبری", level=2)
     set_paragraph_rtl(voices)
@@ -1476,7 +1477,8 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
         for item in source.get("items", [])[:5]:
             text = (item.get("text") or "پیام رسانه‌ای بدون متن").strip()
             link = item.get("link") or ""
-            blocks.append(text[:1800] + (("\nپیوند پیام: " + link) if link else ""))
+            relation_label = item.get("relation_label") or RELATION_LABELS.get(classify_relation(text), "گزارش مستقیم")
+            blocks.append("[" + relation_label + "] " + text[:1800] + (("\nپیوند پیام: " + link) if link else ""))
         add_report_paragraph(document, "\n\n".join(blocks) or "متنی برای این منبع ثبت نشده است.")
 
     buzz = document.add_heading("حواشی و شایعات در فضای مجازی", level=2)
@@ -1501,7 +1503,7 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
     add_report_numbered_paragraph(document, 2, "رقابت روایت‌ها: اگر منابع با ارزیابی‌های متفاوت به موضوع بپردازند، محور اختلاف روایت‌ها ممکن است از اصل رویداد به تفسیر پیامدهای آن منتقل شود.")
     add_report_numbered_paragraph(document, 3, "فروکش بازتاب: اگر خبر تکمیلی یا واکنش تازه‌ای منتشر نشود، احتمال دارد تکرار موضوع در منابع منتخب کاهش یابد.")
 
-    add_report_paragraph(document, "روش گردآوری: پیام‌های کانال‌های ثبت‌شده در بازه انتخابی کاربر. معیار شناسایی سوژه مشترک، شباهت متنی و تکرار در دست‌کم دو کانال مستقل است. این معیار معادل آمار بازدید یا وایرال‌شدن قطعی نیست.")
+    add_report_paragraph(document, "روش گردآوری: پیام‌های کانال‌های ثبت‌شده در بازه انتخابی کاربر. معیار گروه‌بندی، قاب رویداد شامل بازیگرها، کنش، موضوع و نشانه‌های زبانی خبرهای تکمیلی است. برچسب هر پیام نوع بازتاب آن را مشخص می‌کند. این معیار معادل آمار بازدید یا وایرال‌شدن قطعی نیست.")
     output = io.BytesIO()
     document.save(output)
     return output.getvalue()
