@@ -202,6 +202,21 @@ button.danger{background:#713c4c;border-color:#a45e70}
   .ig-source-button{flex-basis:70px;min-width:70px}
 }
 
+
+/* Manual-search results: one Instagram-style card for each registered outlet */
+.manual-source-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;align-items:start}
+.manual-source-card .manual-source-cover{cursor:pointer}
+.manual-source-card .manual-source-title{margin-bottom:5px}
+.manual-source-card .manual-open-source{width:100%;margin-top:5px}
+.manual-output-actions{margin:12px 0 16px}
+.manual-output-actions button{min-height:42px}
+@media(max-width:600px){
+  .manual-source-feed{grid-template-columns:1fr;gap:14px}
+  .manual-source-card .ig-card-body{padding:12px}
+  .manual-output-actions{display:grid;grid-template-columns:1fr}
+  .manual-output-actions button{width:100%}
+}
+
 </style>
 </head>
 <body data-theme="ocean">
@@ -211,7 +226,7 @@ button.danger{background:#713c4c;border-color:#a45e70}
   <nav class="nav" id="nav">
     <button class="active" data-page="dashboard"><span class="ico">▦</span> میز رصد و جست‌وجو</button>
     <button data-page="topics"><span class="ico">◉</span> سوژه‌های مشترک</button>
-    <button data-page="posts"><span class="ico">▤</span> پیام‌های همین جست‌وجو</button>
+    <button data-page="posts"><span class="ico">▤</span> جست‌وجوی دستی</button>
     <button data-page="sources"><span class="ico">◎</span> مدیریت کانال‌ها</button>
     <button data-page="settings"><span class="ico">⚙</span> تنظیمات برنامه</button>
     <button data-page="banks"><span class="ico">▣</span> یافته‌های قبلی</button>
@@ -284,9 +299,14 @@ button.danger{background:#713c4c;border-color:#a45e70}
   </section>
 
   <section id="posts" class="page">
-    <div class="head"><h2>پیام‌های دریافت‌شده در جست‌وجوی جاری</h2><button id="exportCsv">دانلود CSV</button></div>
-    <div class="toolbar"><input id="postQuery" class="field" placeholder="جست‌وجوی متن یا نام کانال"></div>
-    <div id="postList" class="card"><div class="empty">پیامی دریافت نشده است.</div></div>
+    <div class="head"><h2>جست‌وجوی دستی</h2><button id="exportCsv">دانلود CSV</button></div>
+    <div class="toolbar"><input id="postQuery" class="field" placeholder="فیلتر خبرگزاری یا متن خبرهای پیدا‌شده"></div>
+    <div id="manualSearchMeta" class="info">نتایج جست‌وجوی دستی پس از اجرا در اینجا به تفکیک خبرگزاری و کانال نمایش داده می‌شوند.</div>
+    <div id="manualSearchActions" class="actions manual-output-actions" style="display:none">
+      <button id="manualReportBtn" class="primary" disabled>تهیه رصدنامه Word از کل نتایج</button>
+      <button id="manualSaveBtn" disabled>ذخیره سوژه و رسانه‌ها (ZIP)</button>
+    </div>
+    <div id="postList"><div class="empty">هنوز نتیجه‌ای برای نمایش وجود ندارد.</div></div>
   </section>
 
   <section id="sources" class="page">
