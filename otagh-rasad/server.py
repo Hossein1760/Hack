@@ -5,7 +5,7 @@ from ctypes import wintypes
 from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, UploadFile, File
 from fastapi.responses import FileResponse, StreamingResponse
@@ -19,9 +19,10 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError, FloodWaitError
-from telethon.tl.types import Channel
+from telethon.tl.types import Channel, ChatInviteAlready, PeerChannel
+from telethon.tl.functions.messages import CheckChatInviteRequest
 
-APP_VERSION = "7.7.0"
+APP_VERSION = "7.8.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -740,12 +741,65 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
 
 
 def normalize_channel(value: str) -> str:
-    v = (value or "").strip()
-    v = re.sub(r"^https?://(?:www\.)?t\.me/", "", v, flags=re.I)
-    v = v.strip("/").split("?")[0].lstrip("@")
-    if not re.fullmatch(r"[A-Za-z0-9_]{5,64}", v):
-        raise HTTPException(400, "شناسه کانال عمومی معتبر نیست.")
-    return v
+    """Normalize a public channel handle or a Telegram channel/invite URL.
+
+    Return prefixes are internal markers for already-joined private channels;
+    the application never joins a private channel on the user's behalf.
+    """
+    raw = (value or "").strip()
+    if not raw:
+        raise HTTPException(400, "لینک یا شناسه کانال را وارد کن.")
+
+    candidate = raw
+    if "://" in raw or raw.lower().startswith(("t.me/", "www.t.me/", "telegram.me/")):
+        parsed = urlsplit(raw if "://" in raw else "https://" + raw)
+        host = (parsed.netloc or "").lower().split(":")[0]
+        if host not in {"t.me", "www.t.me", "telegram.me", "www.telegram.me"}:
+            raise HTTPException(400, "فقط لینک‌های تلگرام با دامنه t.me یا telegram.me قابل ثبت هستند.")
+        parts = [part for part in parsed.path.split("/") if part]
+        if not parts:
+            raise HTTPException(400, "لینک کانال کامل نیست.")
+        if parts[0] == "s":
+            parts = parts[1:]
+        if not parts:
+            raise HTTPException(400, "شناسه کانال در لینک پیدا نشد.")
+        if parts[0] == "joinchat" and len(parts) > 1:
+            token = parts[1]
+            if re.fullmatch(r"[A-Za-z0-9_-]{10,128}", token):
+                return "invite:" + token
+            raise HTTPException(400, "لینک دعوت خصوصی تلگرام معتبر نیست.")
+        if parts[0].startswith("+"):
+            token = parts[0][1:]
+            if re.fullmatch(r"[A-Za-z0-9_-]{10,128}", token):
+                return "invite:" + token
+            raise HTTPException(400, "لینک دعوت خصوصی تلگرام معتبر نیست.")
+        if parts[0] == "c" and len(parts) > 1 and re.fullmatch(r"\d{4,20}", parts[1]):
+            return "privateid:" + parts[1]
+        candidate = parts[0]
+    else:
+        candidate = raw.split("?", 1)[0].strip().strip("/").lstrip("@")
+        if "/" in candidate:
+            candidate = candidate.split("/", 1)[0]
+
+    candidate = candidate.strip().lstrip("@")
+    if not re.fullmatch(r"[A-Za-z0-9_]{5,64}", candidate):
+        raise HTTPException(400, "شناسه کانال معتبر نیست. لینک عمومی یا نام کاربری کانال را وارد کن.")
+    return candidate
+
+async def resolve_channel_entity(tg: TelegramClient, row: dict):
+    """Resolve a saved channel using the session's cached channel ID first."""
+    entity_id = str(row.get("entity_id") or "").strip()
+    if entity_id.isdigit():
+        try:
+            entity = await tg.get_entity(PeerChannel(int(entity_id)))
+            if isinstance(entity, Channel) and getattr(entity, "broadcast", False):
+                return entity
+        except Exception:
+            logging.info("Cached Telegram channel ID could not be resolved; trying username.")
+    username = str(row.get("username") or "")
+    if username.startswith("private_"):
+        raise ValueError("دسترسی به کانال خصوصی از نشست فعلی تلگرام تأیید نشد. عضویت حساب را بررسی کن.")
+    return await tg.get_entity(username)
 
 async def get_client() -> TelegramClient:
     global client
@@ -757,6 +811,15 @@ async def get_client() -> TelegramClient:
         await client.connect()
     return client
 
+
+def channel_post_link(row: dict, message_id: int) -> str:
+    username = str(row.get("username") or "")
+    if username.startswith("private_"):
+        raw_id = str(row.get("entity_id") or "").strip()
+        if raw_id.isdigit():
+            return "https://t.me/c/" + raw_id + "/" + str(message_id)
+    return "https://t.me/" + username + "/" + str(message_id)
+
 async def fetch_channel(row: dict) -> int:
     global last_poll
     tg = await get_client()
@@ -764,7 +827,7 @@ async def fetch_channel(row: dict) -> int:
         raise HTTPException(401, "حساب تلگرام متصل نیست.")
     while True:
         try:
-            entity = await tg.get_entity(row["username"])
+            entity = await resolve_channel_entity(tg, row)
             break
         except FloodWaitError as exc:
             delay = max(1, int(getattr(exc, "seconds", 1)) + 1)
@@ -807,7 +870,7 @@ async def fetch_channel(row: dict) -> int:
             except Exception:
                 logging.exception("Media download failed for %s/%s", row["username"], msg.id)
         published = msg.date.astimezone(timezone.utc).isoformat() if msg.date else now_iso()
-        link = "https://t.me/" + row["username"] + "/" + str(msg.id)
+        link = channel_post_link(row, msg.id)
         with db() as con:
             cur = con.execute("""INSERT OR IGNORE INTO posts
                 (channel_id,message_id,channel_username,channel_title,text,published_at,link,media_type,media_path)
@@ -1256,36 +1319,78 @@ async def tg_logout():
 def list_channels():
     with db() as con:
         rows=[dict(r) for r in con.execute("SELECT * FROM channels ORDER BY id DESC")]
-    return {"items":[{"id":r["id"],"username":"@"+r["username"],"title":r["title"],
+    return {"items":[{"id":r["id"],"username":("@"+r["username"]) if not str(r["username"]).startswith("private_") else "کانال خصوصی", "title":r["title"],
                       "status":r["status"],"accessible":bool(r["accessible"])} for r in rows],
             "count":len(rows), "max_channels":MAX_CHANNELS}
 
 @app.post("/api/channels")
-async def add_channel(body:ChannelInput):
+async def add_channel(body: ChannelInput):
     tg = await get_client()
     if not await tg.is_user_authorized():
-        raise HTTPException(401,"ابتدا حساب تلگرام را متصل کن.")
-    username = normalize_channel(body.input)
+        raise HTTPException(401, "ابتدا حساب تلگرام را از بخش تنظیمات متصل کن.")
+
+    normalized = normalize_channel(body.input)
     with db() as con:
-        existing = con.execute("SELECT id FROM channels WHERE username=?", (username,)).fetchone()
+        existing = con.execute("SELECT id FROM channels WHERE username=?", (
+            normalized if not normalized.startswith(("invite:", "privateid:")) else "__lookup__" + normalized
+        )).fetchone()
         count = int(con.execute("SELECT COUNT(*) FROM channels").fetchone()[0])
     if existing:
-        return {"ok":True,"message":"این کانال از قبل در فهرست منابع ثبت شده است."}
+        return {"ok": True, "message": "این کانال از قبل در فهرست منابع ثبت شده است."}
     if count >= MAX_CHANNELS:
         raise HTTPException(400, "ظرفیت ثبت منابع تکمیل شده است؛ حداکثر ۱۰۰ کانال می‌توان ثبت کرد.")
+
     try:
-        entity = await tg.get_entity(username)
-        if not isinstance(entity,Channel) or not getattr(entity,"broadcast",False):
-            raise HTTPException(400,"این حساب به کانال عمومی موردنظر دسترسی مشاهده ندارد.")
+        entity = None
+        stored_username = normalized
+        if normalized.startswith("invite:"):
+            invite_hash = normalized.split(":", 1)[1]
+            invite_info = await tg(CheckChatInviteRequest(invite_hash))
+            if not isinstance(invite_info, ChatInviteAlready):
+                raise HTTPException(
+                    400,
+                    "این لینک مربوط به کانال خصوصی است و حساب متصل هنوز عضو آن نیست. ابتدا از داخل تلگرام عضو کانال شو، سپس همین لینک را ثبت کن."
+                )
+            entity = invite_info.chat
+            if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
+                raise HTTPException(400, "لینک دعوت به یک کانال عمومی/خبری قابل ثبت منتهی نمی‌شود.")
+            stored_username = entity.username or ("private_" + str(entity.id))
+        elif normalized.startswith("privateid:"):
+            channel_id = int(normalized.split(":", 1)[1])
+            entity = await tg.get_entity(PeerChannel(channel_id))
+            if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
+                raise HTTPException(400, "این شناسه به یک کانال قابل مشاهده منتهی نمی‌شود.")
+            stored_username = entity.username or ("private_" + str(entity.id))
+        else:
+            while True:
+                try:
+                    entity = await tg.get_entity(normalized)
+                    break
+                except FloodWaitError as exc:
+                    delay = max(1, int(getattr(exc, "seconds", 1)) + 1)
+                    logging.warning("Telegram FloodWait resolving channel %s: wait %s seconds", normalized, delay)
+                    await asyncio.sleep(delay)
+
+        if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
+            raise HTTPException(400, "این شناسه به یک کانال خبری قابل مشاهده منتهی نمی‌شود؛ لینک کانال را بررسی کن.")
+
+        display_title = body.name.strip() or getattr(entity, "title", None) or ("@" + (entity.username or stored_username))
         with db() as con:
-            con.execute("""INSERT OR IGNORE INTO channels(username,title,entity_id,accessible,status,created_at)
-                VALUES(?,?,?,?,?,?)""",
-                (username,body.name.strip() or getattr(entity,"title",None),str(entity.id),1,"آماده پایش",now_iso()))
-        return {"ok":True,"message":"کانال ثبت شد و دسترسی مشاهده حساب تأیید شد."}
+            con.execute(
+                """INSERT OR IGNORE INTO channels(username,title,entity_id,accessible,status,created_at)
+                   VALUES(?,?,?,?,?,?)""",
+                (stored_username, display_title, str(entity.id), 1, "آماده پایش", now_iso())
+            )
+        return {"ok": True, "message": "کانال ثبت شد؛ دسترسی حساب تلگرام تأیید شد."}
     except HTTPException:
         raise
+    except FloodWaitError as exc:
+        delay = max(1, int(getattr(exc, "seconds", 1)))
+        raise HTTPException(429, "تلگرام موقتاً محدودیت گذاشته است. " + str(delay) + " ثانیه بعد دوباره تلاش کن.")
     except Exception as exc:
-        raise HTTPException(400,"کانال قابل دسترسی نیست: "+str(exc)[:180])
+        logging.exception("Could not register Telegram channel from %r", body.input)
+        detail = str(exc).strip() or exc.__class__.__name__
+        raise HTTPException(400, "ثبت کانال انجام نشد: " + detail[:220])
 
 @app.delete("/api/channels/{channel_id}")
 def delete_channel(channel_id:int):
