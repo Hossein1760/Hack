@@ -231,7 +231,9 @@ async function runSearch() {
             (mode === "keywords" ? " پیام منطبق" : " پیام دریافت‌شده") +
             (mode === "topics" ? " · " + Number(event.topic_count).toLocaleString("fa-IR") + " سوژه مشترک" : "");
           $("searchInfo").textContent = progressText +
-            (event.last_channel ? " · منبع در حال بررسی: " + event.last_channel : "");
+            (event.last_channel ? " · منبع در حال بررسی: " + event.last_channel : "") +
+            (event.wait_seconds ? " · محدودیت موقت تلگرام؛ ادامه پس از " +
+              Number(event.wait_seconds).toLocaleString("fa-IR") + " ثانیه مکث" : "");
           if (mode === "keywords") {
             await loadPosts();
           } else {
