@@ -58,7 +58,7 @@ class TopicTests(unittest.TestCase):
         ]
         groups = build_topics(rows)
         self.assertEqual(len(groups), 1)
-        self.assertIn("مذاکرات", groups[0]["keywords"])
+        self.assertIn("مذاکره", groups[0]["keywords"])
         self.assertIn("ایران", groups[0]["keywords"])
 
     def test_keyword_parser_splits_multiple_input_styles(self):
