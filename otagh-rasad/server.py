@@ -21,7 +21,7 @@ from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError, FloodWaitError
 from telethon.tl.types import Channel
 
-APP_VERSION = "7.4.0"
+APP_VERSION = "7.5.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -131,26 +131,66 @@ def normalize_text(value: str) -> str:
     value = re.sub(r"[\u064b-\u065f\u0670]", "", value)
     return " ".join(value.lower().split())
 
+STOP_WORDS = {
+    "برای","اینکه","است","بود","شد","کرد","دارد","هست","اما","اگر","همین","روی","بعد","قبل",
+    "باید","شود","خواهد","اعلام","گفت","گفته","کرده","از","به","در","با","که","را",
+    "و","یا","تا","یک","آن","این","های","هایی","شود","کردند","کرده‌اند","می‌کند","می‌شوند",
+    "خبر","گزارش","تصویر","ویدیو","امروز","دیروز","شبکه","کانال","منابع","گفتگو","گفت‌وگو",
+    "شدند","مورد","همچنین","براساس","ضمن","اظهار"
+}
+
 def tokenize(text: str) -> set[str]:
     value = normalize_text(text)
-    words = re.findall(r"[\w\u0600-\u06FF]{3,}", value)
-    stop = {
-        "برای","اینکه","است","بود","شد","کرد","دارد","هست","اما","اگر","همین","روی","بعد","قبل",
-        "باید","شود","می‌شود","خواهد","اعلام","گفت","گفته","کرده","از","به","در","با","که","را",
-        "و","یا","تا","یک","آن","این","های","هایی","شود","کردند","کرده‌اند","می‌کند","می‌شوند",
-        "خبر","گزارش","تصویر","ویدیو","امروز","دیروز","شبکه","کانال","منابع","گفتگو","گفت‌وگو"
-    }
-    return {w for w in words if w not in stop}
+    words = re.findall(r"[\\w\\u0600-\\u06FF]{3,}", value)
+    result = set()
+    for word in words:
+        if word in STOP_WORDS:
+            continue
+        for suffix in ("هایی", "های", "ترین", "شان", "مان", "تان", "ها", "تر"):
+            if len(word) > len(suffix) + 3 and word.endswith(suffix):
+                word = word[:-len(suffix)]
+                break
+        if word not in STOP_WORDS and len(word) >= 3:
+            result.add(word)
+    return result
+
+def parse_keywords(value: str) -> list[str]:
+    parts = re.split(r"[,،;؛\\n\\r]+", value or "")
+    found, seen = [], set()
+    for part in parts:
+        term = normalize_text(part).strip()
+        if len(term) < 2 or term in seen:
+            continue
+        seen.add(term)
+        found.append(term)
+    return found
+
+def message_matches_keywords(text: str, keywords: list[str], match_mode: str = "any") -> bool:
+    if not keywords:
+        return False
+    normalized = normalize_text(text)
+    tokens = tokenize(normalized)
+    def matches(term: str) -> bool:
+        if " " in term:
+            return term in normalized
+        if term in tokens:
+            return True
+        return bool(re.search(r"(?<![\\w\\u0600-\\u06FF])" + re.escape(term) +
+                              r"(?![\\w\\u0600-\\u06FF])", normalized))
+    results = [matches(term) for term in keywords]
+    return all(results) if match_mode == "all" else any(results)
 
 def similarity(a: str, b: str) -> float:
     x, y = tokenize(a), tokenize(b)
     if not x or not y:
         return 0.0
-    common = len(x & y)
+    shared = x & y
+    if len(shared) < 2:
+        return 0.0
     union = len(x | y)
-    containment = common / max(1, min(len(x), len(y)))
-    jaccard = common / max(1, union)
-    return 0.58 * jaccard + 0.42 * containment
+    containment = len(shared) / max(1, min(len(x), len(y)))
+    jaccard = len(shared) / max(1, union)
+    return 0.45 * jaccard + 0.55 * containment
 
 def media_url_for(row: dict) -> str | None:
     name = row.get("media_path")
@@ -173,7 +213,7 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
             score = max((similarity(text, sample) for sample in group["samples"][-8:]), default=0.0)
             if score > best_score:
                 best, best_score = group, score
-        if best is not None and best_score >= 0.23:
+        if best is not None and best_score >= 0.12:
             best["rows"].append(row)
             best["samples"].append(text)
             best["samples"] = best["samples"][-12:]
@@ -255,8 +295,18 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
         sample = sample_row.get("text") or ""
         first_line = next((line.strip(" •▪️🔹\t") for line in sample.splitlines() if line.strip()), sample)
         title = first_line[:115] + ("…" if len(first_line) > 115 else "")
+        keyword_channels: dict[str, set[str]] = {}
+        for item in items:
+            channel_key = str(item.get("channel_id") or item.get("channel_username") or "")
+            for word in tokenize(item.get("text") or ""):
+                keyword_channels.setdefault(word, set()).add(channel_key)
+        shared_keywords = sorted(
+            (word for word, channel_set in keyword_channels.items() if len(channel_set) >= 2),
+            key=lambda word: (-len(keyword_channels[word]), -len(word), word)
+        )[:8]
         result.append({
             "title": title,
+            "keywords": shared_keywords,
             "sample": sample[:500],
             "channel_count": len(by_channel),
             "post_count": len(items),
@@ -420,8 +470,11 @@ class SearchRequest(BaseModel):
     start_date: str
     end_date: str
     min_channels: int = Field(default=2, ge=2, le=30)
-    max_per_channel: int = Field(default=500, ge=20, le=2000)
+    max_per_channel: int = Field(default=1000, ge=1, le=50000)
     tz_offset_minutes: int = Field(default=0, ge=-840, le=840)
+    mode: str = "topics"
+    keywords: str = ""
+    keyword_match: str = "any"
 
 class ReportRequest(BaseModel):
     topic_id: str = Field(min_length=8, max_length=40)
@@ -476,60 +529,114 @@ def clear_unsaved_search_media() -> None:
         except OSError:
             logging.exception("Could not clear previous unsaved search media: %s", item)
 
-async def scan_channel_for_range(tg: TelegramClient, row: dict, start_dt: datetime, end_dt: datetime, limit: int) -> list[dict]:
+async def scan_channel_for_range(
+    tg: TelegramClient,
+    row: dict,
+    start_dt: datetime,
+    end_dt: datetime,
+    limit: int,
+    keywords: list[str] | None = None,
+    keyword_match: str = "any",
+    on_batch=None
+) -> list[dict]:
     entity = await tg.get_entity(row["username"])
     if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
-        raise ValueError("این منبع کانال عمومی قابل مشاهده نیست.")
-    found = []
+        raise ValueError("این منبع کانال قابل مشاهده نیست.")
+
+    found: list[dict] = []
     media_download_count = 0
-    async for msg in tg.iter_messages(entity, offset_date=end_dt + timedelta(seconds=1), limit=limit, wait_time=1):
-        if not msg or not msg.id:
-            continue
-        published_dt = msg.date.astimezone(timezone.utc) if msg.date else utc_now()
-        if published_dt < start_dt:
+    remaining = max(1, int(limit))
+    offset_id = 0
+    reached_start = False
+
+    # تاریخچه در صفحه‌های ۱۰۰تایی خوانده می‌شود تا اگر FloodWait رخ داد،
+    # همان صفحه پس از مکث تلگرام دوباره دریافت شود.
+    while remaining > 0 and not reached_start:
+        page_limit = min(100, remaining)
+        while True:
+            try:
+                batch = [message async for message in tg.iter_messages(
+                    entity,
+                    offset_date=(end_dt + timedelta(seconds=1)) if offset_id == 0 else None,
+                    offset_id=offset_id,
+                    limit=page_limit,
+                    wait_time=1
+                )]
+                break
+            except FloodWaitError as exc:
+                delay = max(1, int(getattr(exc, "seconds", 1)) + 1)
+                logging.warning("Telegram FloodWait for %s: waiting %s seconds before retry", row["username"], delay)
+                await asyncio.sleep(delay)
+
+        if not batch:
             break
-        if published_dt > end_dt:
-            continue
-        text_value = " ".join((msg.message or "").split())
-        if not text_value and not msg.media:
-            continue
-        media_type, saved_path, media_size = None, None, 0
-        file_info = getattr(msg, "file", None)
-        mime = getattr(file_info, "mime_type", None)
-        if msg.photo or (mime and mime.startswith("image/")):
-            media_type = "image"
-        elif mime and mime.startswith("video/"):
-            media_type = "video"
-        if media_type and file_info:
-            media_size = int(getattr(file_info, "size", 0) or 0)
-            if 0 < media_size <= MAX_MEDIA_BYTES and media_download_count < MAX_MEDIA_FILES_PER_CHANNEL:
-                ext = getattr(file_info, "ext", None) or (".jpg" if media_type == "image" else ".mp4")
-                ext = re.sub(r"[^A-Za-z0-9.]", "", ext) or (".jpg" if media_type == "image" else ".mp4")
-                safe = re.sub(r"[^A-Za-z0-9_-]", "_", row["username"])
-                target = MEDIA_DIR / ("search_" + safe + "_" + str(msg.id) + ext)
-                try:
-                    if not target.exists():
-                        await asyncio.wait_for(tg.download_media(msg, file=str(target)), timeout=12)
-                    if target.exists():
-                        saved_path = target.name
-                        media_download_count += 1
-                except Exception:
-                    logging.exception("Media download failed for %s/%s", row["username"], msg.id)
-        link = "https://t.me/" + row["username"] + "/" + str(msg.id)
-        found.append({
-            "channel_id": row["id"],
-            "channel_username": row["username"],
-            "channel_title": getattr(entity, "title", None) or row.get("title") or ("@" + row["username"]),
-            "message_id": msg.id,
-            "text": text_value,
-            "published_at": published_dt.isoformat(),
-            "link": link,
-            "media_type": media_type,
-            "media_path": saved_path,
-            "media_size": media_size,
-            "views": int(getattr(msg, "views", 0) or 0),
-            "bank_id": None
-        })
+        remaining -= len(batch)
+        page_found: list[dict] = []
+
+        for msg in batch:
+            if not msg or not msg.id:
+                continue
+            published_dt = msg.date.astimezone(timezone.utc) if msg.date else utc_now()
+            if published_dt < start_dt:
+                reached_start = True
+                break
+            if published_dt > end_dt:
+                continue
+
+            text_value = " ".join((msg.message or "").split())
+            if not text_value and not msg.media:
+                continue
+            if keywords and not message_matches_keywords(text_value, keywords, keyword_match):
+                continue
+
+            media_type, saved_path, media_size = None, None, 0
+            file_info = getattr(msg, "file", None)
+            mime = getattr(file_info, "mime_type", None)
+            if msg.photo or (mime and mime.startswith("image/")):
+                media_type = "image"
+            elif mime and mime.startswith("video/"):
+                media_type = "video"
+            if media_type and file_info:
+                media_size = int(getattr(file_info, "size", 0) or 0)
+                if 0 < media_size <= MAX_MEDIA_BYTES and media_download_count < MAX_MEDIA_FILES_PER_CHANNEL:
+                    ext = getattr(file_info, "ext", None) or (".jpg" if media_type == "image" else ".mp4")
+                    ext = re.sub(r"[^A-Za-z0-9.]", "", ext) or (".jpg" if media_type == "image" else ".mp4")
+                    safe = re.sub(r"[^A-Za-z0-9_-]", "_", row["username"])
+                    target = MEDIA_DIR / ("search_" + safe + "_" + str(msg.id) + ext)
+                    try:
+                        if not target.exists():
+                            await asyncio.wait_for(tg.download_media(msg, file=str(target)), timeout=12)
+                        if target.exists():
+                            saved_path = target.name
+                            media_download_count += 1
+                    except Exception:
+                        logging.exception("Media download failed for %s/%s", row["username"], msg.id)
+
+            page_found.append({
+                "channel_id": row["id"],
+                "channel_username": row["username"],
+                "channel_title": getattr(entity, "title", None) or row.get("title") or ("@" + row["username"]),
+                "message_id": msg.id,
+                "text": text_value,
+                "published_at": published_dt.isoformat(),
+                "link": "https://t.me/" + row["username"] + "/" + str(msg.id),
+                "media_type": media_type,
+                "media_path": saved_path,
+                "media_size": media_size,
+                "views": int(getattr(msg, "views", 0) or 0),
+                "bank_id": None
+            })
+
+        if page_found:
+            found.extend(page_found)
+            if on_batch:
+                await on_batch(page_found)
+
+        next_offset_id = int(batch[-1].id)
+        if next_offset_id <= 0 or next_offset_id == offset_id or len(batch) < page_limit:
+            break
+        offset_id = next_offset_id
+
     with db() as con:
         con.execute("UPDATE channels SET title=?,entity_id=?,accessible=1,status='دسترسی تأیید شد' WHERE id=?",
                     (getattr(entity, "title", None), str(entity.id), row["id"]))
@@ -547,86 +654,106 @@ async def run_search(body: SearchRequest):
         raise HTTPException(400, "هنوز کانالی در مدیریت منابع ثبت نشده است.")
     start_dt, end_dt = parse_search_dates(body)
 
+    mode = str(body.mode or "topics").strip().lower()
+    if mode not in ("topics", "keywords"):
+        raise HTTPException(400, "نوع جست‌وجو معتبر نیست.")
+    keywords = parse_keywords(body.keywords)
+    if mode == "keywords" and not keywords:
+        raise HTTPException(400, "برای جست‌وجوی دستی، دست‌کم یک کلیدواژه وارد کن.")
+    keyword_match = "all" if body.keyword_match == "all" else "any"
+
     async def event_stream():
         global current_search, search_meta
         async with search_lock:
             current_search = []
             errors = []
-            completed = 0
-            successful = 0
+            completed = successful = 0
             clear_unsaved_search_media()
+            queue: asyncio.Queue = asyncio.Queue()
             search_meta = {
                 "start_date": body.start_date, "end_date": body.end_date,
                 "min_channels": body.min_channels, "tz_offset_minutes": body.tz_offset_minutes,
                 "scanned_channels": len(channels), "successful_channels": 0,
-                "completed_channels": 0, "searched_at": now_iso(), "errors": []
+                "completed_channels": 0, "max_per_channel": body.max_per_channel,
+                "mode": mode, "keywords": keywords, "keyword_match": keyword_match,
+                "searched_at": now_iso(), "errors": []
             }
-            yield json.dumps({"type":"started","channel_count":len(channels),"search_meta":search_meta}, ensure_ascii=False) + "\n"
+            yield json.dumps({
+                "type":"started", "channel_count":len(channels),
+                "mode":mode, "keywords":keywords, "search_meta":search_meta
+            }, ensure_ascii=False) + "\\n"
 
-            semaphore = asyncio.Semaphore(2)
+            # یک درخواست تاریخچه در هر لحظه تا احتمال FloodWait کاهش یابد.
+            semaphore = asyncio.Semaphore(1)
+
             async def scan_one(row):
                 async with semaphore:
-                    attempts = 0
-                    while True:
-                        try:
-                            items = await asyncio.wait_for(
-                                scan_channel_for_range(tg, row, start_dt, end_dt, min(body.max_per_channel, 500)),
-                                timeout=240
-                            )
-                            return row, items, None
-                        except FloodWaitError as exc:
-                            if attempts >= 1:
-                                return row, [], exc
-                            attempts += 1
-                            delay = min(max(int(getattr(exc, "seconds", 1)) + 2, 2), 180)
-                            logging.warning("Telegram FloodWait for %s: sleeping %s seconds", row["username"], delay)
-                            await asyncio.sleep(delay)
-                        except Exception as exc:
-                            logging.exception("Date range search failed for %s", row["username"])
-                            return row, [], exc
+                    async def publish_batch(items):
+                        await queue.put(("batch", row, items))
+                    try:
+                        await scan_channel_for_range(
+                            tg, row, start_dt, end_dt, body.max_per_channel,
+                            keywords=keywords if mode == "keywords" else None,
+                            keyword_match=keyword_match,
+                            on_batch=publish_batch
+                        )
+                        await queue.put(("done", row, None))
+                    except Exception as exc:
+                        logging.exception("Date range search failed for %s", row["username"])
+                        await queue.put(("done", row, exc))
 
             tasks = [asyncio.create_task(scan_one(row)) for row in channels]
-            for completed_task in asyncio.as_completed(tasks):
-                row, items, error = await completed_task
-                completed += 1
-                current_search.extend(items)
-                current_search.sort(key=lambda x:x.get("published_at", ""), reverse=True)
-                if error is None:
-                    successful += 1
-                    with db() as con:
-                        con.execute("UPDATE channels SET accessible=1,status='دسترسی تأیید شد' WHERE id=?", (row["id"],))
-                else:
-                    message = str(error).strip() or error.__class__.__name__
-                    if isinstance(error, asyncio.TimeoutError):
-                        message = "بررسی این کانال بیش از چهار دقیقه طول کشید."
-                    elif isinstance(error, FloodWaitError):
-                        message = "تلگرام برای این کانال محدودیت موقت درخواست اعمال کرد؛ بعداً دوباره تلاش کن."
-                    errors.append({"channel":row["username"],"error":message[:180]})
-                    with db() as con:
-                        con.execute("UPDATE channels SET accessible=0,status=? WHERE id=?",
-                                    ("خطا: " + message[:120], row["id"]))
-                topics_found = build_topics(current_search, body.min_channels)
-                search_meta.update({
-                    "completed_channels":completed, "successful_channels":successful,
-                    "errors":list(errors), "searched_at":now_iso()
-                })
-                yield json.dumps({
-                    "type":"progress", "completed_channels":completed,
-                    "channel_count":len(channels), "successful_channels":successful,
-                    "post_count":len(current_search), "topic_count":len(topics_found),
-                    "topics":topics_found, "errors":errors, "search_meta":search_meta,
-                    "last_channel":row["username"]
-                }, ensure_ascii=False) + "\n"
+            try:
+                while completed < len(channels):
+                    event_type, row, payload = await queue.get()
+                    if event_type == "batch":
+                        current_search.extend(payload)
+                        current_search.sort(key=lambda x:x.get("published_at", ""), reverse=True)
+                    else:
+                        completed += 1
+                        if payload is None:
+                            successful += 1
+                            with db() as con:
+                                con.execute("UPDATE channels SET accessible=1,status='دسترسی تأیید شد' WHERE id=?", (row["id"],))
+                        else:
+                            message = str(payload).strip() or payload.__class__.__name__
+                            errors.append({"channel":row["username"],"error":message[:180]})
+                            with db() as con:
+                                con.execute("UPDATE channels SET accessible=0,status=? WHERE id=?",
+                                            ("خطا: " + message[:120], row["id"]))
 
-            search_meta["finished_at"] = now_iso()
-            final_topics = build_topics(current_search, body.min_channels)
-            yield json.dumps({
-                "type":"complete", "ok":True,
-                "message":str(len(current_search)) + " پیام دریافت شد؛ " + str(len(final_topics)) + " سوژه مشترک شناسایی شد.",
-                "post_count":len(current_search), "topic_count":len(final_topics),
-                "channel_count":len(channels), "errors":errors,
-                "search_meta":search_meta
-            }, ensure_ascii=False) + "\n"
+                    topics_found = build_topics(current_search, body.min_channels) if mode == "topics" else []
+                    search_meta.update({
+                        "completed_channels":completed, "successful_channels":successful,
+                        "errors":list(errors), "searched_at":now_iso(),
+                        "post_count":len(current_search), "topic_count":len(topics_found)
+                    })
+                    yield json.dumps({
+                        "type":"progress", "completed_channels":completed,
+                        "channel_count":len(channels), "successful_channels":successful,
+                        "post_count":len(current_search), "topic_count":len(topics_found),
+                        "topics":topics_found, "errors":errors, "search_meta":search_meta,
+                        "last_channel":row["username"], "mode":mode
+                    }, ensure_ascii=False) + "\\n"
+
+                search_meta["finished_at"] = now_iso()
+                final_topics = build_topics(current_search, body.min_channels) if mode == "topics" else []
+                summary = (
+                    str(len(current_search)) + " پیام منطبق با کلیدواژه‌ها پیدا شد."
+                    if mode == "keywords" else
+                    str(len(current_search)) + " پیام بررسی شد؛ " + str(len(final_topics)) + " سوژه مشترک شناسایی شد."
+                )
+                yield json.dumps({
+                    "type":"complete", "ok":True, "message":summary,
+                    "post_count":len(current_search), "topic_count":len(final_topics),
+                    "channel_count":len(channels), "errors":errors,
+                    "search_meta":search_meta, "mode":mode
+                }, ensure_ascii=False) + "\\n"
+            finally:
+                for task in tasks:
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson",
         headers={"Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"})
