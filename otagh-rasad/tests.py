@@ -23,8 +23,8 @@ class TopicTests(unittest.TestCase):
 
     def test_similar_posts_from_two_channels_cluster(self):
         rows = [
-            self.row("گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد", "channel_a"),
-            self.row("گزارش جدید درباره مذاکرات ایران و آمریکا منتشر شد", "channel_b"),
+            self.row("گزارش تازه درباره مذاکرات ایران و آمریکا درباره توافق هسته‌ای منتشر شد", "channel_a"),
+            self.row("گزارش جدید درباره مذاکرات ایران و آمریکا درباره توافق هسته‌ای منتشر شد", "channel_b"),
         ]
         self.assertGreater(similarity(rows[0]["text"], rows[1]["text"]), 0.2)
         groups = build_topics(rows)
@@ -62,8 +62,8 @@ class TopicTests(unittest.TestCase):
 
     def test_topic_reports_shared_keywords(self):
         rows = [
-            self.row("گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد", "channel_a"),
-            self.row("مذاکرات ایران و آمریکا با واکنش تازه روبه‌رو شد", "channel_b"),
+            self.row("گزارش تازه درباره مذاکرات ایران و آمریکا درباره توافق هسته‌ای منتشر شد", "channel_a"),
+            self.row("مذاکرات ایران و آمریکا درباره توافق هسته‌ای با واکنش تازه روبه‌رو شد", "channel_b"),
         ]
         groups = build_topics(rows)
         self.assertEqual(len(groups), 1)
@@ -93,8 +93,8 @@ class TopicTests(unittest.TestCase):
 
     def test_report_docx_uses_template_heading_structure(self):
         rows = [
-            self.row("گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد", "channel_a"),
-            self.row("گزارش جدید درباره مذاکرات ایران و آمریکا منتشر شد", "channel_b"),
+            self.row("گزارش تازه درباره مذاکرات ایران و آمریکا درباره توافق هسته‌ای منتشر شد", "channel_a"),
+            self.row("گزارش جدید درباره مذاکرات ایران و آمریکا درباره توافق هسته‌ای منتشر شد", "channel_b"),
         ]
         topic = build_topics(rows)[0]
         payload = build_topic_docx(topic, {"start_date":"2026-12-01","end_date":"2026-12-13"})
@@ -112,8 +112,8 @@ class TopicTests(unittest.TestCase):
         try:
             Image.new("RGB", (240, 160), (32, 90, 130)).save(image_path, format="JPEG")
             rows = [
-                self.row("گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد", "channel_a"),
-                self.row("گزارش جدید درباره مذاکرات ایران و آمریکا منتشر شد", "channel_b"),
+                self.row("گزارش تازه درباره مذاکرات ایران و آمریکا درباره توافق هسته‌ای منتشر شد", "channel_a"),
+                self.row("گزارش جدید درباره مذاکرات ایران و آمریکا درباره توافق هسته‌ای منتشر شد", "channel_b"),
             ]
             rows[0]["media_path"] = image_path.name
             rows[0]["media_type"] = "image"
@@ -167,6 +167,57 @@ class TopicTests(unittest.TestCase):
         self.assertTrue(matches_event_query("واکنش تهران به پیشنهاد کمک بشردوستانه واشنگتن", profile))
         self.assertTrue(matches_event_query("تحلیل پیامدهای رد کمک بشردوستانه آمریکا به ایران", profile))
         self.assertFalse(matches_event_query("آمریکا کمک‌های بشردوستانه را به سوریه ارسال کرد", profile))
+
+    def test_kuwait_radio_center_attack_does_not_absorb_other_drone_incidents(self):
+        rows = [
+            self.row("سپاه پاسداران می‌گوید مرکز ارتباطات هدایت رادیویی پهپادهای آمریکا در کویت را هدف قرار داده است.", "bbc"),
+            self.row("سپاه اعلام کرد مرکز ارتباطات و هدایت رادیویی پهپادهای آمریکایی در پایگاه علی‌السالم کویت را منهدم کرده است.", "vahid"),
+            self.row("روابط عمومی سپاه حمله به مرکز ارتباطات هدایت رادیویی پهپادهای آمریکایی در علی‌السالم کویت را اعلام کرد.", "fars"),
+            self.row("ارتش ایران از سرنگونی پهپاد MQ-9 آمریکا در شرق تنگه هرمز خبر داد.", "mq9_a"),
+            self.row("منابع نظامی از انهدام پهپاد ام‌کیو ۹ آمریکا در شرق تنگه هرمز خبر دادند.", "mq9_b"),
+        ]
+        groups = build_topics(rows, 2)
+        self.assertEqual(len(groups), 2)
+        by_channels = sorted(group["channel_count"] for group in groups)
+        self.assertEqual(by_channels, [2, 3])
+        kuwait = next(group for group in groups if group["channel_count"] == 3)
+        self.assertEqual(kuwait["post_count"], 3)
+        self.assertTrue(all("کویت" in " ".join(source["items"][0]["text"] for source in kuwait["sources"]) for _ in [0]))
+
+    def test_tanker_mine_claim_denial_and_reaction_share_one_event_not_mq9(self):
+        rows = [
+            self.row("سپاه اعلام کرد پنج نفتکش در تنگه هرمز بر اثر برخورد با مین‌های دریایی دچار انفجار و آتش‌سوزی شده‌اند.", "bbc"),
+            self.row("سنتکام ادعای برخورد کشتی‌ها با مین دریایی در تنگه هرمز را نادرست دانست و تکذیب کرد.", "vahid"),
+            self.row("واکنش سخنگوی سپاه به راستی‌آزمایی سنتکام درباره حوادث تنگه هرمز: این مین‌های دریایی بودند که با شناورها برخورد کردند.", "fars"),
+            self.row("ارتش ایران از سرنگونی پهپاد MQ-9 آمریکا در شرق تنگه هرمز خبر داد.", "mq9_a"),
+            self.row("منابع نظامی از انهدام پهپاد ام‌کیو ۹ آمریکا در شرق تنگه هرمز خبر دادند.", "mq9_b"),
+        ]
+        groups = build_topics(rows, 2)
+        self.assertEqual(len(groups), 2)
+        tanker_group = next(group for group in groups if group["channel_count"] == 3)
+        self.assertEqual(tanker_group["post_count"], 3)
+        labels = [item["relation_label"] for source in tanker_group["sources"] for item in source["items"]]
+        self.assertIn(RELATION_LABELS["denial"], labels)
+        self.assertIn(RELATION_LABELS["reaction"], labels)
+
+    def test_secondary_mention_does_not_pull_insulin_story_into_aid_event(self):
+        rows = [
+            self.row("آمریکا پیشنهاد کمک‌های بشردوستانه به ایران را مطرح کرد و تهران آن را رد کرد.", "aid_a"),
+            self.row("گزارش درباره کمک بشردوستانه آمریکا به ایران و رد این پیشنهاد منتشر شد.", "aid_b"),
+            self.row("فعالان صنعت دارو درباره خطر کمبود انسولین هشدار دادند. بقایی گزارش آکسیوس درباره پیشنهاد کمک دارویی آمریکا به ایران را تکذیب کرد.", "insulin"),
+        ]
+        groups = build_topics(rows, 2)
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0]["channel_count"], 2)
+        self.assertEqual(groups[0]["post_count"], 2)
+
+    def test_same_countries_and_same_war_context_do_not_merge_separate_actions(self):
+        rows = [
+            self.row("ترامپ از احتمال آغاز عملیات تهاجمی تازه علیه جمهوری اسلامی خبر داد.", "channel_a"),
+            self.row("سلمان اسحاقی گفت تاسیسات حساس اسرائیل از جمله دیمونا در محاسبات بازدارندگی ایران قرار دارد.", "channel_b"),
+            self.row("کامیار بهرنگ گفت دولت جدید اسرائیل مقابله با تهدید هسته‌ای و نظامی ایران را دنبال می‌کند.", "channel_c"),
+        ]
+        self.assertEqual(build_topics(rows, 2), [])
 
     def test_channel_capacity_is_explicitly_one_hundred(self):
         self.assertEqual(server.MAX_CHANNELS, 100)
