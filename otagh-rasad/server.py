@@ -131,12 +131,21 @@ def normalize_text(value: str) -> str:
     value = re.sub(r"[\u064b-\u065f\u0670]", "", value)
     return " ".join(value.lower().split())
 
+WORD_ALIASES = {
+    "مذاکرات":"مذاکره",
+    "اعتراضات":"اعتراض",
+    "انتخابات":"انتخاب",
+    "تحریمات":"تحریم",
+    "گفتگوها":"گفتگو",
+    "گفت‌وگوها":"گفتگو"
+}
+
 STOP_WORDS = {
     "برای","اینکه","است","بود","شد","کرد","دارد","هست","اما","اگر","همین","روی","بعد","قبل",
     "باید","شود","خواهد","اعلام","گفت","گفته","کرده","از","به","در","با","که","را",
     "و","یا","تا","یک","آن","این","های","هایی","شود","کردند","کرده‌اند","می‌کند","می‌شوند",
     "خبر","گزارش","تصویر","ویدیو","امروز","دیروز","شبکه","کانال","منابع","گفتگو","گفت‌وگو",
-    "شدند","مورد","همچنین","براساس","ضمن","اظهار"
+    "شدند","مورد","همچنین","براساس","ضمن","اظهار","درباره","درمورد","نیز","علیه","وی","آنان","آنها"
 }
 
 def tokenize(text: str) -> set[str]:
@@ -144,6 +153,8 @@ def tokenize(text: str) -> set[str]:
     words = re.findall(r"[\w\u0600-\u06FF]{3,}", value)
     result = set()
     for word in words:
+        if word in WORD_ALIASES:
+            word = WORD_ALIASES[word]
         if word in STOP_WORDS:
             continue
         for suffix in ("هایی", "های", "ترین", "شان", "مان", "تان", "ها", "تر"):
@@ -639,6 +650,8 @@ async def scan_channel_for_range(
         if next_offset_id <= 0 or next_offset_id == offset_id or len(batch) < page_limit:
             break
         offset_id = next_offset_id
+        if remaining > 0 and not reached_start:
+            await asyncio.sleep(1)
 
     with db() as con:
         con.execute("UPDATE channels SET title=?,entity_id=?,accessible=1,status='دسترسی تأیید شد' WHERE id=?",
