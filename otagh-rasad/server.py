@@ -653,7 +653,7 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
                         "views": int(item.get("views") or 0),
                         "link": item.get("link")
                     })
-            for item in source_posts[:8]:
+            for item in source_posts[:20]:
                 relation = classify_relation(item.get("text") or "")
                 shown_posts.append({
                     "text": item.get("text") or "",
@@ -1027,7 +1027,7 @@ async def scan_channel_for_range(
     on_batch=None,
     on_wait=None
 ) -> list[dict]:
-    entity = await tg.get_entity(row["username"])
+    entity = await resolve_channel_entity(tg, row)
     if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
         raise ValueError("این منبع کانال قابل مشاهده نیست.")
 
@@ -1111,7 +1111,7 @@ async def scan_channel_for_range(
                 "message_id": msg.id,
                 "text": text_value,
                 "published_at": published_dt.isoformat(),
-                "link": "https://t.me/" + row["username"] + "/" + str(msg.id),
+                "link": channel_post_link(row, msg.id),
                 "media_type": media_type,
                 "media_path": saved_path,
                 "media_size": media_size,
