@@ -214,22 +214,40 @@ def media_url_for(row: dict) -> str | None:
 
 def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
     clusters: list[dict] = []
+    token_groups: dict[str, set[int]] = {}
     ordered = sorted(rows, key=lambda x: x.get("published_at", ""), reverse=True)
     for row in ordered:
         text = normalize_text(row.get("text") or "")
-        if len(tokenize(text)) < 2:
+        words = tokenize(text)
+        if len(words) < 2:
             continue
-        best, best_score = None, 0.0
-        for group in clusters:
+
+        # فقط گروه‌هایی بررسی می‌شوند که دست‌کم یکی از کلیدواژه‌های نسبتاً
+        # اختصاصی پیام را دارند؛ از مقایسه هر پیام با تمام گروه‌ها جلوگیری می‌شود.
+        rare_words = sorted(words, key=lambda word: len(token_groups.get(word, ())))[:6]
+        candidate_ids: set[int] = set()
+        for word in rare_words:
+            candidate_ids.update(token_groups.get(word, set()))
+
+        best_index, best_score = None, 0.0
+        for group_index in sorted(candidate_ids):
+            group = clusters[group_index]
             score = max((similarity(text, sample) for sample in group["samples"][-8:]), default=0.0)
             if score > best_score:
-                best, best_score = group, score
-        if best is not None and best_score >= 0.12:
+                best_index, best_score = group_index, score
+
+        if best_index is not None and best_score >= 0.12:
+            group_index = best_index
+            best = clusters[group_index]
             best["rows"].append(row)
             best["samples"].append(text)
             best["samples"] = best["samples"][-12:]
         else:
+            group_index = len(clusters)
             clusters.append({"rows":[row], "samples":[text]})
+
+        for word in words:
+            token_groups.setdefault(word, set()).add(group_index)
 
     result = []
     for group in clusters:
