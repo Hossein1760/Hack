@@ -100,7 +100,7 @@ function renderSource(source) {
     ' <span class="pill">' + faDate(source.newest) + '</span></summary>' +
     items.map(item => '<div class="source-item">' +
       '<p>' + esc(item.text || "پیام بدون متن") + '</p>' +
-      '<div class="meta"><span>' + esc(faDate(item.published_at)) + '</span>' +
+      '<div class="meta"><span class="pill">' + esc(item.relation_label || "گزارش مستقیم") + '</span><span>' + esc(faDate(item.published_at)) + '</span>' +
       (item.media_url ? '<button type="button" class="ghost" style="padding:3px 7px" data-media-url="' + esc(item.media_url) +
         '" data-media-type="' + esc(item.media_type || "image") + '" data-media-title="' + esc(source.title || "") +
         '" data-source-url="' + esc(item.link || "") + '">مشاهده رسانه</button>' : '') +
@@ -117,8 +117,9 @@ function renderTopic(topic) {
     '<span class="pill">آخرین انتشار: ' + esc(faDate(topic.newest)) + '</span></div>' +
     '<h3 class="topic-title">' + esc(topic.title) + '</h3>' +
     '<p class="topic-summary">' + esc(topic.sample || "") + '</p>' +
-    ((topic.keywords || []).length ? '<div class="topic-keywords"><small>کلیدواژه‌های مشترک:</small> ' +
+    ((topic.keywords || []).length ? '<div class="topic-keywords"><small>نشانه‌های متنی مشترک:</small> ' +
       topic.keywords.map(word => '<span>' + esc(word) + '</span>').join("") + '</div>' : '') +
+    (topic.relation_summary ? '<p class="muted">' + esc(topic.relation_summary) + '</p>' : '') +
     '<div class="topic-stats">' + (topic.channels || []).map(x => '<span>' + esc(x) + '</span>').join("") + '</div>' +
     '<h4>رسانه‌های برتر این سوژه</h4>' + topicMedia(media) +
     '<div class="head"><h4>هر رسانه چه گفته است؟</h4><span class="pill">' + sources.length + ' منبع مستقل</span></div>' +
@@ -196,8 +197,9 @@ async function runSearch() {
         min_channels:Number($("minChannels").value || 2),
         max_per_channel:maxMessages,
         mode,
-        keywords,
-        keyword_match:$("keywordMatch")?.value || "any",
+        keywords:"",
+        query_text:keywords,
+        keyword_match:"any",
         tz_offset_minutes:new Date(start + "T00:00:00").getTimezoneOffset()
       })
     });
@@ -305,6 +307,10 @@ async function loadPosts() {
 async function loadSources() {
   try {
     const data = await api("/api/channels");
+    const cap = Number(data.max_channels || 100);
+    const count = Number(data.count ?? (data.items || []).length);
+    if ($("channelCapacity")) $("channelCapacity").textContent = count.toLocaleString("fa-IR") + " / " + cap.toLocaleString("fa-IR") + " کانال";
+    if ($("add")) $("add").disabled = count >= cap;
     $("sourceList").innerHTML = data.items.length ? data.items.map(channel =>
       '<div class="row"><div class="grow"><b>' + esc(channel.title || channel.username) +
       '</b><small>' + esc(channel.username) + ' · ' + esc(channel.status) + '</small></div>' +
@@ -539,9 +545,9 @@ function bindEvents() {
     const manual = $("searchMode").value === "keywords";
     $("keywordSearchFields").style.display = manual ? "grid" : "none";
     $("minChannels").closest("label").style.display = manual ? "none" : "grid";
-    $("searchBtn").textContent = manual ? "⌕ جست‌وجوی کلیدواژه در کانال‌ها" : "⌕ جست‌وجو و کشف سوژه‌ها";
+    $("searchBtn").textContent = manual ? "⌕ جست‌وجوی رویداد و خبرهای تکمیلی" : "⌕ جست‌وجو و کشف سوژه‌ها";
     $("searchModeHelp").textContent = manual
-      ? "در حالت دستی، فقط پیام‌هایی نمایش داده می‌شوند که کلیدواژه‌ها یا عبارت‌های واردشده را داشته باشند. گزینه «هرکدام» با وجود یک کلیدواژه و گزینه «همه» با وجود تمام کلیدواژه‌ها در یک پیام تطبیق می‌دهد."
+      ? "شرح رویداد را به زبان طبیعی وارد کن؛ برنامه علاوه بر گزارش مستقیم، واکنش‌ها، تحلیل‌ها، تکذیب‌ها و پیامدهای مرتبط را در همان پرونده پیدا می‌کند."
       : "در حالت خودکار، متن پیام‌ها به واژه‌های کلیدی شکسته می‌شود. پیام‌هایی که دست‌کم دو کلیدواژه مشترک داشته باشند در یک گروه قرار می‌گیرند؛ سوژه وقتی نمایش داده می‌شود که در حداقل تعداد کانال مستقل انتخاب‌شده تکرار شده باشد.";
   });
   $("searchBtn").addEventListener("click", runSearch);
