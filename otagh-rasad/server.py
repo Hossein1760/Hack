@@ -22,7 +22,7 @@ from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, P
 from telethon.tl.types import Channel, ChatInviteAlready, PeerChannel
 from telethon.tl.functions.messages import CheckChatInviteRequest
 
-APP_VERSION = "7.8.0"
+APP_VERSION = "7.9.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -557,6 +557,63 @@ def matches_event_query(text: str, query_profile: dict) -> bool:
     # actor-action-focus match; a bag of shared words is deliberately rejected.
     return event_pair_score(query_profile, candidate) >= 8.0
 
+def matches_manual_query(text: str, query_text: str, query_profile: dict | None = None) -> bool:
+    """Search literal terms as well as event-aware related coverage."""
+    query = normalize_text(query_text)
+    candidate = normalize_text(text)
+    if not query or not candidate:
+        return False
+
+    # An exact phrase is always a valid manual-search hit.
+    if query in candidate:
+        return True
+
+    # Comma/semicolon/newline-separated terms are explicit alternatives.
+    clauses = parse_keywords(query_text)
+    if len(clauses) > 1:
+        return message_matches_keywords(text, clauses, "any")
+
+    candidate_profile = extract_event_profile(text)
+    if query_profile and matches_event_query(text, query_profile):
+        return True
+
+    query_terms = tokenize(query)
+    candidate_terms = tokenize(candidate)
+
+    # Single words work like ordinary keyword searches.
+    if len(query_terms) == 1:
+        return next(iter(query_terms)) in candidate_terms
+
+    if not query_terms:
+        # Keep very short terms searchable even when tokenization filters them.
+        short_terms = re.findall(r"[\w\u0600-\u06FF]+", query)
+        return any(
+            re.search(r"(?<![\w\u0600-\u06FF])" + re.escape(term) +
+                      r"(?![\w\u0600-\u06FF])", candidate)
+            for term in short_terms
+        )
+
+    # Do not let loose word overlap override a clear event contradiction.
+    if query_profile:
+        q_anchors = query_profile.get("event_anchors", set())
+        c_anchors = candidate_profile.get("event_anchors", set())
+        if q_anchors and c_anchors and not (q_anchors & c_anchors):
+            return False
+        q_recipients = query_profile.get("recipients", set())
+        c_recipients = candidate_profile.get("recipients", set())
+        if q_recipients and c_recipients and not (q_recipients & c_recipients):
+            return False
+        q_entities = query_profile.get("entities", set())
+        c_entities = candidate_profile.get("entities", set())
+        if q_entities and c_entities and not (q_entities & c_entities):
+            return False
+
+    shared = query_terms & candidate_terms
+    # Longer descriptions need more than one incidental shared word.
+    required = max(2, (len(query_terms) * 35 + 99) // 100)
+    return len(shared) >= required and (len(shared) / len(query_terms)) >= 0.35
+
+
 def profile_for_row(row: dict) -> dict:
     cached = row.get("_event_profile")
     if cached:
@@ -1023,6 +1080,7 @@ async def scan_channel_for_range(
     limit: int,
     keywords: list[str] | None = None,
     keyword_match: str = "any",
+    query_text: str = "",
     query_profile: dict | None = None,
     on_batch=None,
     on_wait=None
@@ -1076,7 +1134,7 @@ async def scan_channel_for_range(
             text_value = clean_message_text(msg.message or "")
             if not text_value and not msg.media:
                 continue
-            if query_profile and not matches_event_query(text_value, query_profile):
+            if query_profile and not matches_manual_query(text_value, query_text, query_profile):
                 continue
             if not query_profile and keywords and not message_matches_keywords(text_value, keywords, keyword_match):
                 continue
@@ -1195,6 +1253,7 @@ async def run_search(body: SearchRequest):
                             tg, row, start_dt, end_dt, body.max_per_channel,
                             keywords=keywords if mode == "keywords" else None,
                             keyword_match=keyword_match,
+                            query_text=query_text if mode == "keywords" else "",
                             query_profile=query_profile if mode == "keywords" else None,
                             on_batch=publish_batch,
                             on_wait=publish_wait
