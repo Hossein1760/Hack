@@ -135,30 +135,34 @@ function renderTopic(topic) {
     : "";
   const sourcesHtml = sources.map((source, index) =>
     '<button type="button" class="ig-source-button" data-source-topic="' + esc(topic.id) +
-      '" data-source-index="' + index + '" title="مشاهده خبرهای ' + esc(source.title || source.username || "این منبع") + '">' +
+      '" data-source-index="' + index + '" title="مشاهده متن خام خبرهای ' + esc(source.title || source.username || "این منبع") + '">' +
       '<span class="ig-source-avatar">' + esc(sourceInitial(source.title || source.username)) + '</span>' +
       '<span class="ig-source-name">' + esc(source.title || source.username || "کانال") + '</span>' +
       '<span class="ig-source-count">' + Number(source.post_count || 0).toLocaleString("fa-IR") + ' پیام</span>' +
     '</button>'
   ).join("");
   return '<article class="ig-topic-card">' +
-    '<button type="button" class="ig-cover"' + coverAction + ' aria-label="بازکردن رسانه اصلی سوژه">' +
-      coverContent + '<span class="ig-cover-shade"></span>' +
-      '<span class="ig-cover-top"><span class="ig-cover-badge">سوژه مشترک</span><span class="ig-cover-badge">' +
-        Number(topic.channel_count || 0).toLocaleString("fa-IR") + ' منبع</span></span>' +
-      '<span class="ig-cover-bottom"><strong>' + esc(hero ? ((hero.type === "video" ? "ویدئوی منتخب از " : "تصویر منتخب از ") + (hero.channel || "منابع")) : "رسانه این سوژه در پیام‌ها موجود نیست") + '</strong>' +
-        (hero ? '<span class="ig-cover-play">' + (hero.type === "video" ? "▶" : "⌕") + '</span>' : '') +
-      '</span>' +
-    '</button>' +
+    '<div class="ig-cover-wrap">' +
+      '<button type="button" class="ig-cover"' + coverAction + ' aria-label="بازکردن رسانه اصلی سوژه">' +
+        coverContent + '<span class="ig-cover-shade"></span>' +
+        '<span class="ig-cover-top"><span class="ig-cover-badge">سوژه مشترک</span><span class="ig-cover-badge">' +
+          Number(topic.channel_count || 0).toLocaleString("fa-IR") + ' منبع</span></span>' +
+        '<span class="ig-cover-bottom"><strong>' + esc(hero ? ((hero.type === "video" ? "ویدئوی منتخب از " : "تصویر منتخب از ") + (hero.channel || "منابع")) : "رسانه این سوژه در پیام‌ها موجود نیست") + '</strong>' +
+          (hero ? '<span class="ig-cover-play">' + (hero.type === "video" ? "▶" : "⌕") + '</span>' : '') +
+        '</span>' +
+      '</button>' +
+      '<button type="button" class="raw-corner-btn" data-topic-raw="' + esc(topic.id) + '">متن خام</button>' +
+    '</div>' +
     '<div class="ig-card-body">' +
       '<h3 class="ig-topic-title">' + esc(topic.title || "") + '</h3>' +
-      '<p class="ig-topic-summary">' + esc(topic.sample || "") + '</p>' +
+      '<div class="editorial-summary"><span class="editorial-label">خلاصه تحریری بر پایه پیام‌های این پرونده</span>' +
+        '<p class="ig-topic-summary editorial-text">' + esc(topic.summary || "خلاصه تحریری برای این سوژه آماده نشد.") + '</p></div>' +
       '<div class="ig-topic-meta">' +
         '<span class="pill ok">' + Number(topic.channel_count || 0).toLocaleString("fa-IR") + ' خبرگزاری / کانال</span>' +
         '<span class="pill">' + Number(topic.post_count || 0).toLocaleString("fa-IR") + ' پیام</span>' +
         '<span class="pill">آخرین انتشار: ' + esc(faDate(topic.newest)) + '</span>' +
       '</div>' +
-      '<div class="ig-source-label">خبرگزاری‌ها و منابع؛ برای خواندن خبر هرکدام بزن</div>' +
+      '<div class="ig-source-label">منابع پرونده؛ برای مشاهده متن خام هر منبع، نام آن را انتخاب کن</div>' +
       '<div class="ig-source-strip">' + (sourcesHtml || '<span class="muted">منبعی ثبت نشده است.</span>') + '</div>' +
       (topic.relation_summary ? '<p class="muted">' + esc(topic.relation_summary) + '</p>' : '') +
       '<div class="ig-card-footer"><p class="muted">شناسه پرونده: ' + esc(String(topic.id || "").slice(0, 8)) + '</p>' +
@@ -173,32 +177,69 @@ function renderTopic(topic) {
   '</article>';
 }
 
+function renderCoverageItem(item, sourceTitle) {
+  const mediaHtml = item.media_url
+    ? (item.media_type === "video"
+        ? '<button type="button" class="ghost" data-media-url="' + esc(item.media_url) +
+          '" data-media-type="video" data-media-title="' + esc(sourceTitle || "") +
+          '" data-source-url="' + esc(item.link || "") + '">▶ مشاهده ویدئو</button>'
+        : '<button type="button" class="coverage-media-button" data-media-url="' + esc(item.media_url) +
+          '" data-media-type="image" data-media-title="' + esc(sourceTitle || "") +
+          '" data-source-url="' + esc(item.link || "") + '"><img class="coverage-media" src="' +
+          esc(item.media_url) + '" alt="تصویر خبر" loading="lazy"></button>')
+    : "";
+  return '<article class="coverage-item">' +
+    '<div class="coverage-item-head"><span class="pill">' + esc(item.relation_label || "گزارش مستقیم") +
+    '</span><span class="muted">' + esc(faDate(item.published_at)) + '</span></div>' +
+    '<p>' + esc(item.text || "پیام بدون متن") + '</p>' + mediaHtml +
+    '<div class="meta">' + (item.link ? '<a href="' + esc(item.link) +
+    '" target="_blank" rel="noopener">مشاهده پیام اصلی ↗</a>' : "") +
+    '</div></article>';
+}
 function renderCoverageMessages(source, dossierTitle) {
-  $("coverageTitle").textContent = source.title || source.username || "خبرگزاری";
+  $("coverageTitle").textContent = "متن خام · " + (source.title || source.username || "خبرگزاری");
   const items = source.items || [];
   $("coverageSubtitle").textContent =
     dossierTitle + " · نمایش " + Number(items.length).toLocaleString("fa-IR") +
     " پیام از " + Number(source.post_count || items.length).toLocaleString("fa-IR") + " پیام این منبع";
-  $("coverageContent").innerHTML = items.length ? items.map(item => {
-    const mediaHtml = item.media_url
-      ? (item.media_type === "video"
-          ? '<button type="button" class="ghost" data-media-url="' + esc(item.media_url) +
-            '" data-media-type="video" data-media-title="' + esc(source.title || "") +
-            '" data-source-url="' + esc(item.link || "") + '">▶ مشاهده ویدئو</button>'
-          : '<button type="button" class="coverage-media-button" data-media-url="' + esc(item.media_url) +
-            '" data-media-type="image" data-media-title="' + esc(source.title || "") +
-            '" data-source-url="' + esc(item.link || "") + '"><img class="coverage-media" src="' +
-            esc(item.media_url) + '" alt="تصویر خبر" loading="lazy"></button>')
-      : "";
-    return '<article class="coverage-item">' +
-      '<div class="coverage-item-head"><span class="pill">' + esc(item.relation_label || "گزارش مستقیم") +
-      '</span><span class="muted">' + esc(faDate(item.published_at)) + '</span></div>' +
-      '<p>' + esc(item.text || "پیام بدون متن") + '</p>' + mediaHtml +
-      '<div class="meta">' + (item.link ? '<a href="' + esc(item.link) +
-      '" target="_blank" rel="noopener">مشاهده پیام اصلی ↗</a>' : "") +
-      '</div></article>';
-  }).join("") : '<div class="empty">از این منبع پیامی در پرونده موجود نیست.</div>';
+  $("coverageContent").innerHTML = items.length
+    ? items.map(item => renderCoverageItem(item, source.title || source.username)).join("")
+    : '<div class="empty">از این منبع پیامی در پرونده موجود نیست.</div>';
   $("coverageModal").classList.add("show");
+}
+async function openTopicRaw(topicId) {
+  const topic = state.topicsById[String(topicId)];
+  if (!topic) {
+    toast("پرونده این سوژه در دسترس نیست؛ سوژه‌ها را دوباره بارگذاری کن.", "error");
+    return;
+  }
+  const button = document.querySelector('[data-topic-raw="' + String(topicId).replace(/"/g, '\\"') + '"]');
+  if (button) button.disabled = true;
+  try {
+    const params = new URLSearchParams({
+      min_channels:String($("topicThreshold")?.value || $("minChannels")?.value || 2)
+    });
+    const data = await api("/api/topics/" + encodeURIComponent(topicId) + "/messages?" + params.toString());
+    const sources = data.sources || [];
+    const total = Number(data.post_count || 0);
+    $("coverageTitle").textContent = "متن خام · " + (data.title || topic.title);
+    $("coverageSubtitle").textContent =
+      Number(sources.length).toLocaleString("fa-IR") + " منبع · " +
+      total.toLocaleString("fa-IR") + " پیام گردآوری‌شده در این پرونده";
+    $("coverageContent").innerHTML = sources.length ? sources.map(source => {
+      const items = source.items || [];
+      return '<section class="coverage-source-group">' +
+        '<div class="coverage-source-heading"><strong>' + esc(source.title || source.username || "منبع") + '</strong>' +
+        '<span class="pill">' + Number(source.post_count || items.length).toLocaleString("fa-IR") + ' پیام</span></div>' +
+        items.map(item => renderCoverageItem(item, source.title || source.username)).join("") +
+        '</section>';
+    }).join("") : '<div class="empty">پیامی برای نمایش در این پرونده وجود ندارد.</div>';
+    $("coverageModal").classList.add("show");
+  } catch (error) {
+    toast(error.message || "دریافت متن خام سوژه ناموفق بود.", "error");
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 function openCoverage(topicId, sourceIndex) {
   const topic = state.topicsById[String(topicId)];
@@ -426,10 +467,14 @@ function renderManualSource(source, index) {
       ? '<video src="' + esc(cover.url) + '" muted autoplay loop playsinline preload="metadata"></video>'
       : '<img src="' + esc(cover.url) + '" alt="تصویر منتخب ' + esc(source.title || "خبرگزاری") + '" loading="lazy">';
   } else {
-    coverContent = '<div class="ig-cover-empty"><span class="cover-symbol">▧</span><b>تصویری از این منبع دریافت نشده</b><small>برای دیدن پیام‌های متنی، کارت را باز کن</small></div>';
+    coverContent = '<div class="ig-cover-empty"><span class="cover-symbol">▧</span><b>تصویری از این منبع دریافت نشده</b><small>خلاصه و متن پیام‌ها در دسترس است</small></div>';
   }
-  const coverButton = '<button type="button" class="ig-cover manual-source-cover" data-manual-source-index="' + index +
-    '" aria-label="مشاهده همه خبرهای ' + esc(source.title || source.username || "این منبع") + '">' +
+  const coverAction = cover
+    ? ' data-media-url="' + esc(cover.url) + '" data-media-type="' + esc(cover.type || "image") +
+      '" data-media-title="' + esc(source.title || "خبرگزاری") + '" data-source-url="' + esc(cover.link || "") + '"'
+    : "";
+  const coverButton = '<button type="button" class="ig-cover manual-source-cover"' + coverAction +
+    ' aria-label="بازکردن تصویر منتخب ' + esc(source.title || source.username || "این منبع") + '">' +
       coverContent + '<span class="ig-cover-shade"></span>' +
       '<span class="ig-cover-top"><span class="ig-cover-badge">خبرگزاری / منبع</span><span class="ig-cover-badge">' +
         Number(source.post_count || 0).toLocaleString("fa-IR") + ' خبر</span></span>' +
@@ -439,13 +484,16 @@ function renderManualSource(source, index) {
   return '<article class="ig-topic-card manual-source-card">' + coverButton +
     '<div class="ig-card-body">' +
       '<h3 class="ig-topic-title manual-source-title">' + esc(source.title || source.username || "خبرگزاری") + '</h3>' +
-      (source.username ? '<p class="ig-topic-summary" dir="ltr">@' + esc(source.username) + '</p>' : '') +
+      '<div class="manual-topic-heading"><span>موضوع جست‌وجو</span><strong>' +
+        esc(source.topic_title || state.manualQueryText || "جست‌وجوی دستی") + '</strong></div>' +
+      '<div class="editorial-summary"><span class="editorial-label">خلاصه تحریری مطالب این منبع</span>' +
+        '<p class="ig-topic-summary editorial-text">' + esc(source.summary || "خلاصه تحریری برای مطالب این منبع آماده نشد.") + '</p></div>' +
       '<div class="ig-topic-meta">' +
         '<span class="pill ok">' + Number(source.post_count || 0).toLocaleString("fa-IR") + ' پیام مرتبط</span>' +
         '<span class="pill">آخرین انتشار: ' + esc(faDate(source.newest)) + '</span>' +
       '</div>' +
-      '<button type="button" class="primary manual-open-source" data-manual-source-index="' + index +
-        '">مشاهده همه خبرهای این منبع</button>' +
+      '<button type="button" class="primary manual-open-source" data-manual-raw-index="' + index +
+        '">متن خام</button>' +
     '</div></article>';
 }
 async function loadManualResults() {
@@ -819,9 +867,14 @@ function bindEvents() {
   $("bankFile").addEventListener("change", event => loadBankFile(event.target.files[0]));
 
   document.body.addEventListener("click", event => {
-    const manualSourceButton = event.target.closest("[data-manual-source-index]");
-    if (manualSourceButton) {
-      openManualCoverage(manualSourceButton.dataset.manualSourceIndex);
+    const topicRawButton = event.target.closest("[data-topic-raw]");
+    if (topicRawButton) {
+      openTopicRaw(topicRawButton.dataset.topicRaw);
+      return;
+    }
+    const manualRawButton = event.target.closest("[data-manual-raw-index]");
+    if (manualRawButton) {
+      openManualCoverage(manualRawButton.dataset.manualRawIndex);
       return;
     }
     const mediaButton = event.target.closest("[data-media-url]");
