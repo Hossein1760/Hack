@@ -21,7 +21,7 @@ from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError, FloodWaitError
 from telethon.tl.types import Channel
 
-APP_VERSION = "7.5.0"
+APP_VERSION = "7.6.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -39,6 +39,7 @@ CONFIG_FILE = USER_DIR / "telegram_config.dpapi"
 POLL_SECONDS = 120
 MAX_MEDIA_BYTES = 50 * 1024 * 1024
 MAX_MEDIA_FILES_PER_CHANNEL = 10
+MAX_CHANNELS = 100
 MAX_BANK_BYTES = 8 * 1024 * 1024 * 1024
 
 api_id: int | None = None
@@ -132,12 +133,8 @@ def normalize_text(value: str) -> str:
     return " ".join(value.lower().split())
 
 WORD_ALIASES = {
-    "مذاکرات":"مذاکره",
-    "اعتراضات":"اعتراض",
-    "انتخابات":"انتخاب",
-    "تحریمات":"تحریم",
-    "گفتگوها":"گفتگو",
-    "گفت‌وگوها":"گفتگو"
+    "مذاکرات":"مذاکره", "اعتراضات":"اعتراض", "انتخابات":"انتخاب",
+    "تحریمات":"تحریم", "گفتگوها":"گفتگو", "گفت‌وگوها":"گفتگو"
 }
 
 STOP_WORDS = {
@@ -145,7 +142,92 @@ STOP_WORDS = {
     "باید","شود","خواهد","اعلام","گفت","گفته","کرده","از","به","در","با","که","را",
     "و","یا","تا","یک","آن","این","های","هایی","شود","کردند","کرده‌اند","می‌کند","می‌شوند",
     "خبر","گزارش","تصویر","ویدیو","امروز","دیروز","شبکه","کانال","منابع","گفتگو","گفت‌وگو",
-    "شدند","مورد","همچنین","براساس","ضمن","اظهار","درباره","درمورد","نیز","علیه","وی","آنان","آنها"
+    "شدند","مورد","همچنین","براساس","ضمن","اظهار","درباره","درمورد","نیز","علیه","وی","آنان","آنها",
+    "تازه","جدید","منتشر","شدند","شدن","خواهد","می‌شود","می‌شوند"
+}
+
+ACTOR_ALIASES = {
+    "ایران": ["ایران","ایرانی","تهران","جمهوری اسلامی"],
+    "آمریکا": ["آمریکا","امریکا","ایالات متحده","واشنگتن","کاخ سفید","دولت آمریکا","دولت امریکا"],
+    "اسرائیل": ["اسرائیل","اسراییل","تل‌آویو","تل اویو","رژیم صهیونیستی"],
+    "روسیه": ["روسیه","مسکو","کرملین"],
+    "چین": ["چین","پکن"],
+    "عراق": ["عراق","بغداد"],
+    "ترکیه": ["ترکیه","آنکارا"],
+    "عربستان": ["عربستان","ریاض","سعودی"],
+    "قطر": ["قطر","دوحه"],
+    "امارات": ["امارات","ابوظبی"],
+    "لبنان": ["لبنان","بیروت"],
+    "سوریه": ["سوریه","دمشق"],
+    "اوکراین": ["اوکراین","کی‌یف","کیف"],
+    "بریتانیا": ["بریتانیا","انگلیس","لندن"],
+    "فرانسه": ["فرانسه","پاریس"],
+    "آلمان": ["آلمان","برلین"],
+    "سازمان ملل": ["سازمان ملل","ملل متحد"],
+    "اتحادیه اروپا": ["اتحادیه اروپا","بروکسل"],
+    "ناتو": ["ناتو"],
+    "حماس": ["حماس"],
+    "حزب‌الله": ["حزب الله","حزب‌الله"],
+    "حوثی‌ها": ["حوثی","انصارالله","انصار الله"],
+    "سپاه پاسداران": ["سپاه پاسداران","سپاه"],
+    "ارتش اسرائیل": ["ارتش اسرائیل","ارتش اسراییل","ارتش دفاعی اسرائیل"]
+}
+
+EVENT_ACTIONS = {
+    "کمک": ["کمک بشردوستانه","کمک انسانی","امداد بشردوستانه","امداد انسانی","کمک مالی","کمک تسلیحاتی"],
+    "رد_پیشنهاد": ["رد کرد","رد شد","نپذیرفت","نپذیرند","نمی‌پذیرد","نمی پذیرد","مخالفت کرد","پیشنهاد را رد"],
+    "پیشنهاد": ["پیشنهاد داد","پیشنهاد کرد","پیشنهاد","ارائه کرد","اعلام آمادگی","آمادگی برای"],
+    "مذاکره": ["مذاکره","مذاکرات","گفتگو","گفت‌وگو","مذاکره کرد","رایزنی"],
+    "حمله": ["حمله","بمباران","موشک‌باران","موشک باران","حمله پهپادی","یورش"],
+    "تحریم": ["تحریم","تحریم‌ها","تحریم های","محدودیت اقتصادی"],
+    "توافق": ["توافق","توافق‌نامه","توافقنامه","تفاهم","امضای توافق"],
+    "دیدار": ["دیدار","ملاقات","سفر","نشست"],
+    "تهدید": ["تهدید","هشدار داد","اولتیماتوم"],
+    "حمایت": ["حمایت کرد","حمایت از","پشتیبانی کرد"],
+    "محکومیت": ["محکوم کرد","محکومیت","محکوم کردن"],
+    "بازداشت": ["بازداشت","دستگیر کرد","دستگیری"],
+    "آتش‌بس": ["آتش‌بس","آتش بس","توقف درگیری","وقفه جنگی"],
+    "انتقال": ["انتقال داد","منتقل کرد","ارسال کرد","فرستاد"],
+    "استعفا": ["استعفا","کناره‌گیری","کناره گیری"],
+    "افزایش": ["افزایش یافت","افزایش داد","بالا رفت"],
+    "کاهش": ["کاهش یافت","کاهش داد","پایین آمد"],
+    "انتخابات": ["انتخابات","رای‌گیری","رای گیری","انتخاب شد"]
+}
+
+EVENT_OBJECTS = {
+    "کمک_بشردوستانه": ["کمک بشردوستانه","کمک انسانی","امداد بشردوستانه","امداد انسانی"],
+    "کمک_مالی": ["کمک مالی","حمایت مالی"],
+    "کمک_تسلیحاتی": ["کمک تسلیحاتی","کمک نظامی","تسلیحات"],
+    "مذاکرات": ["مذاکره","مذاکرات","گفتگو","گفت‌وگو","رایزنی"],
+    "تحریم": ["تحریم","تحریم‌ها","تحریم های"],
+    "برنامه_هسته‌ای": ["برنامه هسته‌ای","پرونده هسته‌ای","غنی‌سازی","غنی سازی"],
+    "نفت": ["نفت","صادرات نفت","بازار نفت"],
+    "گاز": ["گاز","صادرات گاز","میدان گازی"],
+    "موشک": ["موشک","موشکی","موشک‌های"],
+    "حمله_نظامی": ["حمله نظامی","عملیات نظامی","بمباران"],
+    "آتش‌بس": ["آتش‌بس","آتش بس","توقف درگیری"],
+    "انتخابات": ["انتخابات","رای‌گیری","رای گیری"],
+    "مهاجرت": ["مهاجرت","پناهجویان","پناهندگان"],
+    "مرز": ["مرز","مرزی","گذرگاه مرزی"],
+    "نرخ_ارز": ["نرخ ارز","قیمت دلار","بازار ارز"],
+    "تورم": ["تورم","گرانی","شاخص قیمت"],
+    "نظامی": ["نیروهای نظامی","نیروی نظامی","ارتش","سپاه"]
+}
+
+RELATION_CUES = {
+    "denial": ["تکذیب","تکذیب کرد","صحت ندارد","نادرست است","جعلی","شایعه است","رد این خبر"],
+    "analysis": ["تحلیل","بررسی","ارزیابی","یادداشت","تحلیل می‌کند","تحلیل کرد","تحلیلگر"],
+    "reaction": ["واکنش","استقبال","انتقاد","محکوم","ابراز نگرانی","هشدار","موضع‌گیری","موضع گیری","حمایت از"],
+    "impact": ["پیامد","تبعات","تاثیر","تأثیر","اثر","نتیجه","پیامدهای"]
+}
+
+RELATION_LABELS = {
+    "direct": "گزارش مستقیم",
+    "reaction": "واکنش",
+    "analysis": "تحلیل رسانه‌ای",
+    "denial": "تکذیب",
+    "impact": "پیامد",
+    "related": "خبر تکمیلی"
 }
 
 def tokenize(text: str) -> set[str]:
@@ -205,6 +287,143 @@ def similarity(a: str, b: str) -> float:
     jaccard = len(shared) / max(1, union)
     return 0.45 * jaccard + 0.55 * containment
 
+def _phrase_hits(text: str, phrases: list[str]) -> set[str]:
+    found = set()
+    for phrase in phrases:
+        p = normalize_text(phrase)
+        if p and p in text:
+            found.add(p)
+    return found
+
+def classify_relation(text: str) -> str:
+    normalized = normalize_text(text)
+    for relation in ("denial", "analysis", "reaction", "impact"):
+        if _phrase_hits(normalized, RELATION_CUES[relation]):
+            return relation
+    return "direct"
+
+def extract_event_profile(text: str) -> dict:
+    normalized = normalize_text(text)
+    entities = set()
+    actor_terms = set()
+    for actor, aliases in ACTOR_ALIASES.items():
+        for alias in aliases:
+            phrase = normalize_text(alias)
+            if phrase and phrase in normalized:
+                entities.add(actor)
+                actor_terms.update(tokenize(phrase))
+    actions = set()
+    action_terms = set()
+    for action, phrases in EVENT_ACTIONS.items():
+        hits = _phrase_hits(normalized, phrases)
+        if hits:
+            actions.add(action)
+            for hit in hits:
+                action_terms.update(tokenize(hit))
+    objects = set()
+    object_terms = set()
+    for obj, phrases in EVENT_OBJECTS.items():
+        hits = _phrase_hits(normalized, phrases)
+        if hits:
+            objects.add(obj)
+            for hit in hits:
+                object_terms.update(tokenize(hit))
+    if "کمک_بشردوستانه" in objects:
+        objects.discard("کمک_مالی")
+        objects.discard("کمک_تسلیحاتی")
+    if "کمک_مالی" in objects or "کمک_تسلیحاتی" in objects:
+        objects.discard("کمک_بشردوستانه")
+    all_actor_words = actor_terms
+    focus = tokenize(normalized) - all_actor_words - action_terms
+    relation = classify_relation(normalized)
+    return {
+        "entities": entities,
+        "actions": actions,
+        "objects": objects,
+        "focus": focus,
+        "relation": relation,
+        "length": len(normalized)
+    }
+
+def _profile_richness(profile: dict) -> int:
+    return 3 * len(profile["entities"]) + 3 * len(profile["actions"]) + 4 * len(profile["objects"]) + len(profile["focus"])
+
+def _profile_index_terms(profile: dict) -> set[str]:
+    terms = set(profile["entities"]) | set(profile["actions"]) | set(profile["objects"])
+    terms.update(sorted(profile["focus"], key=lambda x: (-len(x), x))[:10])
+    return terms
+
+def event_pair_score(left: dict, right: dict) -> float:
+    shared_entities = left["entities"] & right["entities"]
+    shared_actions = left["actions"] & right["actions"]
+    shared_objects = left["objects"] & right["objects"]
+    shared_focus = left["focus"] & right["focus"]
+    has_relation_context = left["relation"] != "direct" or right["relation"] != "direct"
+
+    if left["entities"] and right["entities"] and not shared_entities:
+        return 0.0
+    if len(left["entities"]) >= 2 and len(right["entities"]) >= 2 and len(shared_entities) < 2 and not has_relation_context:
+        return 0.0
+    if left["actions"] and right["actions"] and not shared_actions:
+        if not (shared_objects and has_relation_context):
+            return 0.0
+    if left["objects"] and right["objects"] and not shared_objects:
+        return 0.0
+
+    score = 3.0 * len(shared_entities) + 3.0 * len(shared_actions) + 4.0 * len(shared_objects)
+    score += min(3.0, 0.8 * len(shared_focus))
+    if shared_entities and shared_actions and (shared_objects or shared_focus or has_relation_context):
+        return score + 2.0
+    if shared_entities and shared_objects and (shared_actions or has_relation_context):
+        return score + 1.5
+    if shared_actions and shared_objects and (shared_focus or has_relation_context):
+        return score + 1.0
+    if not (left["entities"] or right["entities"] or left["actions"] or right["actions"] or left["objects"] or right["objects"]):
+        return score if len(shared_focus) >= 2 else 0.0
+    if shared_entities and has_relation_context and (shared_actions or shared_objects) and (shared_objects or shared_focus):
+        return score + 0.5
+    return 0.0
+
+def matches_event_query(text: str, query_profile: dict) -> bool:
+    candidate = extract_event_profile(text)
+    shared_entities = query_profile["entities"] & candidate["entities"]
+    shared_actions = query_profile["actions"] & candidate["actions"]
+    shared_objects = query_profile["objects"] & candidate["objects"]
+    shared_focus = query_profile["focus"] & candidate["focus"]
+    query_entities = query_profile["entities"]
+
+    if query_entities and not shared_entities:
+        return False
+    if len(query_entities) >= 2 and len(shared_entities) < 2:
+        # یک خبر تکمیلی می‌تواند نام یکی از بازیگران را بیاورد، اما باید
+        # هم کنش رویداد و هم یک نشانه موضوعی مشخص را حفظ کرده باشد.
+        if not (shared_entities and shared_actions and (shared_objects or shared_focus) and candidate["relation"] != "direct"):
+            return False
+    if query_profile["actions"] and candidate["actions"] and not shared_actions:
+        if not (shared_objects and candidate["relation"] != "direct"):
+            return False
+    if query_profile["objects"] and candidate["objects"] and not shared_objects:
+        return False
+
+    score = 2.5 * len(shared_entities) + 2.5 * len(shared_actions) + 3.5 * len(shared_objects)
+    score += min(3.0, 0.9 * len(shared_focus))
+    if shared_entities and (shared_actions or shared_objects) and (shared_objects or shared_focus or candidate["relation"] != "direct"):
+        return score >= 4.0
+    if not query_entities and not query_profile["actions"] and not query_profile["objects"]:
+        return len(shared_focus) >= 2
+    if not query_entities and shared_actions and shared_objects:
+        return score >= 5.0
+    return False
+
+def profile_for_row(row: dict) -> dict:
+    cached = row.get("_event_profile")
+    if cached:
+        return cached
+    return extract_event_profile(row.get("text") or "")
+
+
+
+
 def media_url_for(row: dict) -> str | None:
     name = row.get("media_path")
     if not name:
@@ -215,42 +434,46 @@ def media_url_for(row: dict) -> str | None:
     return "/media/" + quote(Path(name).name)
 
 def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
+    # گروه‌بندی بر مبنای قاب رویداد انجام می‌شود، نه هم‌پوشانی هر دو واژه.
+    # هر گروه یک هسته ثابت دارد تا پیام‌های تکمیلی نتوانند موضوع را منحرف کنند.
     clusters: list[dict] = []
-    token_groups: dict[str, set[int]] = {}
+    anchor_groups: dict[str, set[int]] = {}
     ordered = sorted(rows, key=lambda x: x.get("published_at", ""), reverse=True)
-    for row in ordered:
-        text = normalize_text(row.get("text") or "")
-        words = tokenize(text)
-        if len(words) < 2:
-            continue
 
-        # فقط گروه‌هایی بررسی می‌شوند که دست‌کم یکی از کلیدواژه‌های نسبتاً
-        # اختصاصی پیام را دارند؛ از مقایسه هر پیام با تمام گروه‌ها جلوگیری می‌شود.
-        known_words = [word for word in words if token_groups.get(word)]
-        rare_words = sorted(known_words, key=lambda word: len(token_groups.get(word, ())))[:8]
+    for row in ordered:
+        profile = profile_for_row(row)
+        if not profile["focus"] and not profile["entities"] and not profile["actions"] and not profile["objects"]:
+            continue
+        anchors = _profile_index_terms(profile)
         candidate_ids: set[int] = set()
-        for word in rare_words:
-            candidate_ids.update(token_groups.get(word, set()))
+        for anchor in anchors:
+            candidate_ids.update(anchor_groups.get(anchor, set()))
 
         best_index, best_score = None, 0.0
         for group_index in sorted(candidate_ids):
             group = clusters[group_index]
-            score = max((similarity(text, sample) for sample in group["samples"][-8:]), default=0.0)
+            score = event_pair_score(profile, group["core_profile"])
             if score > best_score:
                 best_index, best_score = group_index, score
 
-        if best_index is not None and best_score >= 0.12:
+        if best_index is not None and best_score >= 5.0:
             group_index = best_index
-            best = clusters[group_index]
-            best["rows"].append(row)
-            best["samples"].append(text)
-            best["samples"] = best["samples"][-12:]
+            group = clusters[group_index]
+            group["rows"].append(row)
+            if _profile_richness(profile) > _profile_richness(group["core_profile"]):
+                group["core_profile"] = profile
+                group["core_row"] = row
+                for anchor in _profile_index_terms(profile):
+                    anchor_groups.setdefault(anchor, set()).add(group_index)
         else:
             group_index = len(clusters)
-            clusters.append({"rows":[row], "samples":[text]})
-
-        for word in words:
-            token_groups.setdefault(word, set()).add(group_index)
+            clusters.append({
+                "rows": [row],
+                "core_profile": profile,
+                "core_row": row
+            })
+            for anchor in anchors:
+                anchor_groups.setdefault(anchor, set()).add(group_index)
 
     result = []
     for group in clusters:
@@ -264,12 +487,16 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
 
         sources = []
         media_candidates = []
+        relation_counts = {key: 0 for key in RELATION_LABELS}
         for key, source_posts in by_channel.items():
             source_posts.sort(key=lambda x: x.get("published_at", ""), reverse=True)
             first = source_posts[0]
             title = first.get("channel_title") or first.get("channel_username") or "کانال بدون نام"
             shown_posts = []
             for item in source_posts:
+                relation = classify_relation(item.get("text") or "")
+                relation_counts[relation] = relation_counts.get(relation, 0) + 1
+                item_profile = profile_for_row(item)
                 if item.get("media_path") and media_url_for(item):
                     media_candidates.append({
                         "url": media_url_for(item),
@@ -280,7 +507,8 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
                         "views": int(item.get("views") or 0),
                         "link": item.get("link")
                     })
-            for item in source_posts[:5]:
+            for item in source_posts[:8]:
+                relation = classify_relation(item.get("text") or "")
                 shown_posts.append({
                     "text": item.get("text") or "",
                     "published_at": item.get("published_at"),
@@ -288,7 +516,9 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
                     "media_type": item.get("media_type"),
                     "media_url": media_url_for(item),
                     "media_size": int(item.get("media_size") or 0),
-                    "views": int(item.get("views") or 0)
+                    "views": int(item.get("views") or 0),
+                    "relation_type": relation,
+                    "relation_label": RELATION_LABELS.get(relation, "خبر تکمیلی")
                 })
             sources.append({
                 "key": key,
@@ -323,8 +553,8 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
                 if len(unique_media) >= 5:
                     break
 
-        sample_row = max(items, key=lambda x:len(x.get("text") or ""))
-        sample = sample_row.get("text") or ""
+        core_row = group["core_row"]
+        sample = core_row.get("text") or ""
         first_line = next((line.strip(" •▪️🔹\t") for line in sample.splitlines() if line.strip()), sample)
         title = first_line[:115] + ("…" if len(first_line) > 115 else "")
         keyword_channels: dict[str, set[str]] = {}
@@ -347,7 +577,13 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
             "newest": max((x.get("published_at", "") for x in items), default=""),
             "oldest": min((x.get("published_at", "") for x in items), default=""),
             "media": unique_media,
-            "representative_media": unique_media[0] if unique_media else None
+            "representative_media": unique_media[0] if unique_media else None,
+            "relation_counts": relation_counts,
+            "relation_summary": " · ".join(
+                RELATION_LABELS[key] + ": " + str(relation_counts.get(key, 0))
+                for key in ("direct", "reaction", "analysis", "denial", "impact", "related")
+                if relation_counts.get(key, 0)
+            )
         })
 
     result.sort(key=lambda x:(x["channel_count"], x["post_count"], x["newest"]), reverse=True)
@@ -355,6 +591,8 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
         signature = normalize_text(topic["title"]) + "|" + "|".join(sorted(str(x.get("key") or "") for x in topic["sources"]))
         topic["id"] = hashlib.sha1(signature.encode("utf-8")).hexdigest()[:16]
     return result
+
+
 
 def normalize_channel(value: str) -> str:
     v = (value or "").strip()
@@ -516,6 +754,7 @@ class SearchRequest(BaseModel):
     mode: str = "topics"
     keywords: str = ""
     keyword_match: str = "any"
+    query_text: str = ""
 
 class ReportRequest(BaseModel):
     topic_id: str = Field(min_length=8, max_length=40)
@@ -578,6 +817,7 @@ async def scan_channel_for_range(
     limit: int,
     keywords: list[str] | None = None,
     keyword_match: str = "any",
+    query_profile: dict | None = None,
     on_batch=None,
     on_wait=None
 ) -> list[dict]:
@@ -630,7 +870,9 @@ async def scan_channel_for_range(
             text_value = " ".join((msg.message or "").split())
             if not text_value and not msg.media:
                 continue
-            if keywords and not message_matches_keywords(text_value, keywords, keyword_match):
+            if query_profile and not matches_event_query(text_value, query_profile):
+                continue
+            if not query_profile and keywords and not message_matches_keywords(text_value, keywords, keyword_match):
                 continue
 
             media_type, saved_path, media_size = None, None, 0
@@ -668,7 +910,9 @@ async def scan_channel_for_range(
                 "media_path": saved_path,
                 "media_size": media_size,
                 "views": int(getattr(msg, "views", 0) or 0),
-                "bank_id": None
+                "bank_id": None,
+                "relation_type": classify_relation(text_value),
+                "relation_label": RELATION_LABELS.get(classify_relation(text_value), "خبر تکمیلی")
             })
 
         if page_found:
@@ -703,9 +947,11 @@ async def run_search(body: SearchRequest):
     mode = str(body.mode or "topics").strip().lower()
     if mode not in ("topics", "keywords"):
         raise HTTPException(400, "نوع جست‌وجو معتبر نیست.")
-    keywords = parse_keywords(body.keywords)
-    if mode == "keywords" and not keywords:
-        raise HTTPException(400, "برای جست‌وجوی دستی، دست‌کم یک کلیدواژه وارد کن.")
+    query_text = (body.query_text or body.keywords or "").strip()
+    keywords = parse_keywords(body.keywords or body.query_text)
+    query_profile = extract_event_profile(query_text) if mode == "keywords" and query_text else None
+    if mode == "keywords" and not query_text:
+        raise HTTPException(400, "شرح رویداد یا عبارت مورد جست‌وجو را وارد کن.")
     keyword_match = "all" if body.keyword_match == "all" else "any"
 
     async def event_stream():
@@ -721,7 +967,7 @@ async def run_search(body: SearchRequest):
                 "min_channels": body.min_channels, "tz_offset_minutes": body.tz_offset_minutes,
                 "scanned_channels": len(channels), "successful_channels": 0,
                 "completed_channels": 0, "max_per_channel": body.max_per_channel,
-                "mode": mode, "keywords": keywords, "keyword_match": keyword_match,
+                "mode": mode, "keywords": keywords, "query_text": query_text, "keyword_match": keyword_match,
                 "searched_at": now_iso(), "errors": []
             }
             yield json.dumps({
@@ -743,6 +989,7 @@ async def run_search(body: SearchRequest):
                             tg, row, start_dt, end_dt, body.max_per_channel,
                             keywords=keywords if mode == "keywords" else None,
                             keyword_match=keyword_match,
+                            query_profile=query_profile if mode == "keywords" else None,
                             on_batch=publish_batch,
                             on_wait=publish_wait
                         )
@@ -873,6 +1120,13 @@ async def add_channel(body:ChannelInput):
     if not await tg.is_user_authorized():
         raise HTTPException(401,"ابتدا حساب تلگرام را متصل کن.")
     username = normalize_channel(body.input)
+    with db() as con:
+        existing = con.execute("SELECT id FROM channels WHERE username=?", (username,)).fetchone()
+        count = int(con.execute("SELECT COUNT(*) FROM channels").fetchone()[0])
+    if existing:
+        return {"ok":True,"message":"این کانال از قبل در فهرست منابع ثبت شده است."}
+    if count >= MAX_CHANNELS:
+        raise HTTPException(400, "ظرفیت ثبت منابع تکمیل شده است؛ حداکثر ۱۰۰ کانال می‌توان ثبت کرد.")
     try:
         entity = await tg.get_entity(username)
         if not isinstance(entity,Channel) or not getattr(entity,"broadcast",False):
