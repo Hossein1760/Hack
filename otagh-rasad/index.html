@@ -153,6 +153,54 @@ button.danger{background:#713c4c;border-color:#a45e70}
 .topic-keywords{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
 .topic-keywords small{color:var(--muted);font-size:10px}
 .topic-keywords span{border:1px solid var(--line);border-radius:20px;padding:4px 9px;background:var(--panel2);color:var(--cyan);font-size:10px}
+
+
+/* Instagram-inspired topic feed */
+.topic-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;align-items:start}
+.ig-topic-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,var(--panel),var(--panel2));box-shadow:0 12px 30px #0002}
+.ig-cover{position:relative;width:100%;aspect-ratio:16/9;display:block;padding:0;border:0;border-radius:0!important;overflow:hidden;background:linear-gradient(135deg,#102b46,#0a1726);transform:none!important}
+.ig-cover img,.ig-cover video{width:100%;height:100%;object-fit:cover;display:block}
+.ig-cover-empty{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#d6e8f4;background:radial-gradient(circle at 70% 20%,#2a5873,#0d2137 65%,#081523)}
+.ig-cover-empty .cover-symbol{font-size:38px;line-height:1}
+.ig-cover-empty small{font-size:10px;color:#b9d1df}
+.ig-cover-shade{position:absolute;inset:0;background:linear-gradient(0deg,#020812bb,transparent 58%);pointer-events:none}
+.ig-cover-top{position:absolute;top:11px;right:11px;left:11px;display:flex;justify-content:space-between;gap:8px;align-items:center;pointer-events:none}
+.ig-cover-badge{border:1px solid #ffffff55;background:#081827bb;color:#fff;border-radius:30px;padding:5px 9px;font-size:10px;backdrop-filter:blur(8px)}
+.ig-cover-bottom{position:absolute;right:14px;left:14px;bottom:12px;display:flex;align-items:end;justify-content:space-between;gap:10px;color:white;text-align:right;pointer-events:none}
+.ig-cover-bottom strong{font-size:12px;line-height:1.6;text-shadow:0 2px 6px #000}
+.ig-cover-play{width:38px;height:38px;display:grid;place-items:center;flex:0 0 38px;border-radius:50%;background:#ffffffdf;color:#10243a;font-size:15px}
+.ig-card-body{padding:14px}
+.ig-topic-title{font-size:15px;line-height:1.8;margin:0 0 8px;color:var(--text);font-weight:800}
+.ig-topic-summary{font-size:11px;line-height:1.9;color:var(--muted);margin:0 0 12px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ig-topic-meta{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.ig-topic-meta .pill{font-size:9px;padding:5px 8px}
+.ig-source-label{font-size:10px;color:var(--muted);font-weight:700;margin:2px 0 9px}
+.ig-source-strip{display:flex;gap:10px;overflow-x:auto;padding:2px 1px 9px;scrollbar-width:thin}
+.ig-source-button{flex:0 0 76px;min-width:76px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:5px 3px;border:1px solid transparent;background:transparent;color:var(--text);border-radius:12px;transform:none!important}
+.ig-source-button:hover{background:var(--panel2);border-color:var(--line)}
+.ig-source-avatar{width:43px;height:43px;display:grid;place-items:center;border-radius:50%;border:2px solid var(--cyan);background:var(--panel2);color:var(--cyan);font-size:13px;font-weight:800;overflow:hidden}
+.ig-source-name{width:100%;font-size:9px;line-height:1.5;text-align:center;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ig-source-count{color:var(--muted);font-size:8px}
+.ig-card-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:11px;margin-top:3px}
+.ig-card-footer .muted{margin:0;font-size:9px}
+.ig-card-actions{display:flex;gap:6px;flex-wrap:wrap}
+.ig-card-actions button{font-size:10px;padding:7px 10px}
+.coverage-modal{width:min(820px,100%);max-height:92vh}
+.coverage-content{display:grid;gap:12px}
+.coverage-item{border:1px solid var(--line);background:var(--panel2);border-radius:13px;padding:13px}
+.coverage-item p{margin:8px 0 10px;font-size:12px;line-height:2.05;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+.coverage-item-head{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+.coverage-media{max-width:min(100%,440px);max-height:300px;display:block;border-radius:10px;margin:10px auto 4px;object-fit:contain;background:#000}
+.search-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.search-stop{background:#713c4c!important;border-color:#a45e70!important;color:#fff!important}
+.search-stop[hidden]{display:none!important}
+@media(max-width:600px){
+  .topic-feed{grid-template-columns:1fr;gap:14px}
+  .ig-card-body{padding:12px}
+  .ig-topic-title{font-size:14px}
+  .ig-source-button{flex-basis:70px;min-width:70px}
+}
+
 </style>
 </head>
 <body data-theme="ocean">
@@ -216,8 +264,9 @@ button.danger{background:#713c4c;border-color:#a45e70}
         </div>
       </div>
       <div class="info" id="searchModeHelp">در حالت خودکار، پیام‌ها بر اساس قاب رویداد شامل بازیگر، کنش، موضوع و نشانه‌های مرتبط گروه‌بندی می‌شوند. واکنش‌ها، تحلیل‌ها، تکذیب‌ها و پیامدهای مرتبط نیز در همان پرونده و با برچسب جداگانه قرار می‌گیرند.</div>
-      <div class="actions">
+      <div class="actions search-actions">
         <button class="primary" id="searchBtn">⌕ جست‌وجو و کشف سوژه‌ها</button>
+        <button id="stopSearch" class="search-stop" type="button" hidden>■ توقف جست‌وجو</button>
         <button id="saveBankBtn" disabled>▣ ذخیره نتایج در بانک</button>
         <button class="ghost" id="clearBtn">پاک‌کردن نتایج جاری</button>
       </div>
@@ -337,10 +386,15 @@ button.danger{background:#713c4c;border-color:#a45e70}
 
 <div id="sourceModal" class="modalback"><div class="modal" style="max-width:520px">
   <div class="modal-head"><h3>افزودن کانال عمومی</h3><button id="cancel" class="ghost">×</button></div>
-  <input id="channel" class="field" style="width:100%" placeholder="https://t.me/channel یا @channel">
+  <input id="channel" class="field" style="width:100%" placeholder="لینک کانال یا پیام، مانند https://t.me/channel/123 یا @channel">
   <input id="channelName" class="field" style="width:100%;margin-top:9px" placeholder="نام نمایشی (اختیاری)">
   <div class="actions"><button class="primary" id="saveChannel">ثبت کانال</button><button id="cancel2">انصراف</button></div>
-  <p class="muted" id="sourceMsg"></p>
+  <p class="muted" id="sourceMsg">لینک کانال عمومی، لینک یک پیام از کانال، یا لینک دعوت کانال خصوصی‌ای را وارد کن که حساب تلگرام از قبل عضو آن است. برنامه خودکار عضو کانال خصوصی نمی‌شود.</p>
+</div></div>
+
+<div id="coverageModal" class="modalback"><div class="modal coverage-modal">
+  <div class="modal-head"><div><h3 id="coverageTitle">مطالب این خبرگزاری</h3><p id="coverageSubtitle" class="muted"></p></div><button id="closeCoverage" class="ghost">× بستن</button></div>
+  <div id="coverageContent" class="coverage-content"></div>
 </div></div>
 
 <div id="lightbox" class="modalback"><div class="modal">
