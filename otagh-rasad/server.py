@@ -1361,6 +1361,8 @@ async def add_channel(body: ChannelInput):
 
         if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
             raise HTTPException(400, "این شناسه به یک کانال خبری قابل مشاهده منتهی نمی‌شود؛ لینک کانال را بررسی کن.")
+        if getattr(entity, "username", None):
+            stored_username = entity.username
 
         display_title = body.name.strip() or getattr(entity, "title", None) or ("@" + (entity.username or stored_username))
         with db() as con:
