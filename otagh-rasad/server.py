@@ -1674,11 +1674,11 @@ def self_test():
     assert doran_file.is_file() and doran_file.stat().st_size > 10000, "Missing or incomplete Doran font"
     ui_source = INDEX_FILE.read_text(encoding="utf-8")
     assert '/static/app.js' in ui_source and '/static/Doran.ttf' in ui_source, "UI does not reference its bundled JS and Doran font"
-    assert similarity("گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد",
-                      "گزارش جدید درباره مذاکرات ایران و آمریکا منتشر شد") > 0.2
+    assert similarity("گزارش تازه درباره مذاکرات هسته‌ای ایران و آمریکا درباره توافق هسته‌ای منتشر شد",
+                      "گزارش جدید درباره مذاکرات هسته‌ای ایران و آمریکا درباره توافق هسته‌ای منتشر شد") > 0.2
     rows=[
-      {"text":"گزارش تازه درباره مذاکرات ایران و آمریکا منتشر شد","channel_title":"کانال الف","channel_username":"a","published_at":"2026-01-01","media_path":None,"media_type":None},
-      {"text":"گزارش جدید درباره مذاکرات ایران و آمریکا منتشر شد","channel_title":"کانال ب","channel_username":"b","published_at":"2026-01-02","media_path":None,"media_type":None},
+      {"text":"گزارش تازه درباره مذاکرات هسته‌ای ایران و آمریکا درباره توافق هسته‌ای منتشر شد","channel_title":"کانال الف","channel_username":"a","published_at":"2026-01-01","media_path":None,"media_type":None},
+      {"text":"گزارش جدید درباره مذاکرات هسته‌ای ایران و آمریکا درباره توافق هسته‌ای منتشر شد","channel_title":"کانال ب","channel_username":"b","published_at":"2026-01-02","media_path":None,"media_type":None},
     ]
     groups=build_topics(rows)
     assert groups and groups[0]["channel_count"] == 2
