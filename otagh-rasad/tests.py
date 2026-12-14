@@ -171,5 +171,19 @@ class TopicTests(unittest.TestCase):
     def test_channel_capacity_is_explicitly_one_hundred(self):
         self.assertEqual(server.MAX_CHANNELS, 100)
 
+
+    def test_report_includes_followup_relation_label(self):
+        rows = [
+            self.row("آمریکا پیشنهاد کمک های بشردوستانه به ایران را مطرح کرد", "channel_a"),
+            self.row("واشنگتن پیشنهاد کمک بشردوستانه به تهران را اعلام کرد", "channel_b"),
+            self.row("واکنش مقام‌های ایرانی به پیشنهاد کمک بشردوستانه واشنگتن", "channel_c"),
+        ]
+        topic = build_topics(rows)[0]
+        payload = build_topic_docx(topic, {"start_date":"2026-12-01","end_date":"2026-12-13"})
+        with ZipFile(BytesIO(payload)) as archive:
+            xml = archive.read("word/document.xml").decode("utf-8")
+            self.assertIn("واکنش", xml)
+            self.assertIn("گزارش مستقیم", xml)
+
 if __name__ == "__main__":
     unittest.main()
