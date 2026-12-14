@@ -266,6 +266,7 @@ async function runSearch() {
   }
 
   state.busy = true;
+  state.currentMeta = {...state.currentMeta, mode, query_text:keywords};
   state.stopRequested = false;
   state.searchController = new AbortController();
   $("searchActivity").style.display = "block";
@@ -334,7 +335,7 @@ async function runSearch() {
             (event.wait_seconds ? " · محدودیت موقت تلگرام؛ ادامه پس از " +
               Number(event.wait_seconds).toLocaleString("fa-IR") + " ثانیه مکث" : "");
           if (mode === "keywords") {
-            await loadPosts();
+            await loadManualResults();
           } else {
             await Promise.all([loadTopics(), loadPosts()]);
           }
@@ -351,16 +352,20 @@ async function runSearch() {
     state.currentMeta = finalResult.search_meta || {};
     searchSummary(finalResult);
     await refreshStatus();
-    await loadPosts();
-    if (mode === "topics") await loadTopics();
-    else setPage("posts");
+    if (mode === "topics") {
+      await Promise.all([loadTopics(), loadPosts()]);
+    } else {
+      await loadManualResults();
+      setPage("posts");
+    }
     toast("جست‌وجو کامل شد.", "success");
   } catch (error) {
     if (error.name === "AbortError" || state.stopRequested) {
       $("searchInfo").textContent = "جست‌وجو متوقف شد. یافته‌هایی که تا این لحظه دریافت شده‌اند حفظ شده‌اند.";
       toast("جست‌وجو متوقف شد؛ نتایج دریافت‌شده باقی ماندند.", "info");
       await refreshStatus();
-      await Promise.all([loadTopics(), loadPosts()]);
+      if (mode === "keywords") await loadManualResults();
+      else await Promise.all([loadTopics(), loadPosts()]);
     } else {
       $("searchInfo").textContent = error.message;
       toast(error.message, "error");
@@ -614,8 +619,10 @@ async function loadBankFile(file) {
       $("topicThreshold").value = String(state.currentMeta.min_channels);
     }
     await refreshStatus();
-    await Promise.all([loadTopics(), loadPosts()]);
-    setPage("topics");
+    await loadTopics();
+    if (state.currentMeta.mode === "keywords") await loadManualResults();
+    else await loadPosts();
+    setPage(state.currentMeta.mode === "keywords" ? "posts" : "topics");
     toast("بانک قبلی بارگذاری شد.", "success");
   } catch (error) {
     $("bankInfo").textContent = error.message;
@@ -625,6 +632,26 @@ async function loadBankFile(file) {
     $("bankFile").value = "";
   }
 }
+async function reportManualSearch() {
+  const button = $("manualReportBtn");
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch("/api/manual/report", {method:"POST"});
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({}));
+      throw new Error(problem.detail || "ساخت رصدنامه جست‌وجوی دستی ناموفق بود.");
+    }
+    const blob = await response.blob();
+    const filename = filenameFromHeader(response.headers.get("Content-Disposition"), "rasadnameh-manual-search.docx");
+    downloadBlob(blob, filename);
+    toast("رصدنامه Word شامل نتایج تمام خبرگزاری‌ها آماده شد.", "success");
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 async function reportTopic(topicId, minChannels) {
   const button = document.querySelector('[data-report-id="' + topicId + '"]');
   if (button) button.disabled = true;
@@ -742,6 +769,8 @@ function bindEvents() {
   $("stopSearch").addEventListener("click", stopSearch);
   $("saveBankBtn").addEventListener("click", saveBank);
   $("saveBankPageBtn").addEventListener("click", saveBank);
+  $("manualReportBtn").addEventListener("click", reportManualSearch);
+  $("manualSaveBtn").addEventListener("click", saveBank);
   $("clearBtn").addEventListener("click", clearSearch);
   $("topicThreshold").addEventListener("change", loadTopics);
   $("topicQuery").addEventListener("input", () => {
@@ -750,7 +779,7 @@ function bindEvents() {
   });
   $("postQuery").addEventListener("input", () => {
     clearTimeout(state.postTimer);
-    state.postTimer = setTimeout(loadPosts, 350);
+    state.postTimer = setTimeout(loadCurrentSearchOutput, 350);
   });
   $("exportCsv").addEventListener("click", () => { window.location.href = "/api/export.csv"; });
 
@@ -772,6 +801,11 @@ function bindEvents() {
   $("bankFile").addEventListener("change", event => loadBankFile(event.target.files[0]));
 
   document.body.addEventListener("click", event => {
+    const manualSourceButton = event.target.closest("[data-manual-source-index]");
+    if (manualSourceButton) {
+      openManualCoverage(manualSourceButton.dataset.manualSourceIndex);
+      return;
+    }
     const mediaButton = event.target.closest("[data-media-url]");
     if (mediaButton) {
       openLightbox(mediaButton.dataset.mediaUrl, mediaButton.dataset.mediaType,
