@@ -324,8 +324,11 @@ class TopicTests(unittest.TestCase):
                 server.DB_FILE = root / "test.db"
                 server.CONFIG_FILE = root / "config.dpapi"
                 server.initialize_database()
-                with server.db() as con:
+                con = server.db()
+                try:
                     rows = [dict(row) for row in con.execute("SELECT * FROM channels")]
+                finally:
+                    con.close()
                 self.assertEqual(len(rows), 53)
                 self.assertTrue(all(row["category"] for row in rows))
                 self.assertTrue(all(row["username"] for row in rows))
