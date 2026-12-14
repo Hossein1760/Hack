@@ -34,6 +34,15 @@ class TopicTests(unittest.TestCase):
         self.assertEqual(len(groups[0]["sources"]), 2)
         self.assertEqual(len(groups[0]["id"]), 16)
 
+    def test_keyword_index_finds_shared_words_with_many_new_terms(self):
+        rows = [
+            self.row("بارش برف در شمال کشور آغاز شد", "channel_a"),
+            self.row("بارش برف سنگین در مناطق کوهستانی دورافتاده و جاده‌های روستایی غرب آغاز شد", "channel_b"),
+        ]
+        groups = build_topics(rows)
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0]["channel_count"], 2)
+
     def test_unrelated_posts_are_not_reported_as_topics(self):
         rows = [
             self.row("بارش برف در شمال کشور آغاز شد", "snow_channel"),
