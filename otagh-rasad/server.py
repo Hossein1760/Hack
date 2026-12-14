@@ -1856,7 +1856,7 @@ def build_topic_docx(topic: dict, meta: dict, include_all: bool = False) -> byte
         for item in source.get("items", []):
             all_items.append((item.get("published_at") or "", source.get("title") or "", item))
     all_items.sort(key=lambda x:x[0])
-    for index, (published, channel_name, item) in enumerate(all_items if include_all else all_items[:12], start=1):
+    for index, (published, channel_name, item) in enumerate(all_items[:12], start=1):
         try:
             report_tz = timezone(timedelta(minutes=-int(meta.get("tz_offset_minutes", 0) or 0)))
             stamp = datetime.fromisoformat(published.replace("Z", "+00:00")).astimezone(report_tz).strftime("%Y-%m-%d %H:%M")
@@ -1864,7 +1864,7 @@ def build_topic_docx(topic: dict, meta: dict, include_all: bool = False) -> byte
             stamp = published
         excerpt = (item.get("text") or "پیام رسانه‌ای بدون متن").strip()
         relation_label = item.get("relation_label") or RELATION_LABELS.get(classify_relation(item.get("text") or ""), "گزارش مستقیم")
-        add_report_numbered_paragraph(document, index, stamp + " | " + channel_name + " | " + relation_label + " | " + (excerpt if include_all else excerpt[:650]))
+        add_report_numbered_paragraph(document, index, stamp + " | " + channel_name + " | " + relation_label + " | " + excerpt[:650])
 
     voices = document.add_heading("مواضع رسانه‌ها و کانال‌های خبری", level=2)
     set_paragraph_rtl(voices)
