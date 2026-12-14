@@ -344,6 +344,27 @@ class TopicTests(unittest.TestCase):
         self.assertEqual(len(sources), 2)
         self.assertEqual(sum(source["post_count"] for source in sources), 2)
 
+    def test_editorial_summary_is_chronological_and_scoped_to_one_source(self):
+        rows = [
+            self.row("مقام‌های آمریکایی پیشنهاد ارسال کمک‌های بشردوستانه به ایران را در یک نشست رسمی مطرح کردند.", "agency_a"),
+            self.row("مقام‌های ایرانی در ادامه درباره شرایط و جزئیات پیشنهاد کمک بشردوستانه توضیحاتی ارائه کردند.", "agency_a"),
+            self.row("تهران در تازه‌ترین موضع‌گیری اعلام کرد پیشنهاد کمک بشردوستانه واشنگتن را نمی‌پذیرد.", "agency_a"),
+            self.row("در گزارشی جداگانه، بازار جهانی نفت با افزایش قیمت روبه‌رو شد.", "agency_b"),
+        ]
+        rows[0]["published_at"] = "2026-12-10T08:00:00+00:00"
+        rows[1]["published_at"] = "2026-12-11T08:00:00+00:00"
+        rows[2]["published_at"] = "2026-12-13T08:00:00+00:00"
+        sources = server.build_manual_source_groups(
+            rows, topic_title="کمک بشردوستانه آمریکا به ایران"
+        )
+        by_name = {source["title"]: source for source in sources}
+        summary = by_name["agency_a"]["summary"]
+        self.assertIn("موضوع جست‌وجو", by_name["agency_a"]["topic_title"])
+        self.assertLess(summary.index("مقام‌های آمریکایی"), summary.index("مقام‌های ایرانی"))
+        self.assertLess(summary.index("مقام‌های ایرانی"), summary.index("تهران"))
+        self.assertNotIn("بازار جهانی نفت", summary)
+        self.assertIn("بازار جهانی نفت", by_name["agency_b"]["summary"])
+
     def test_manual_report_includes_all_results_from_every_source(self):
         original_rows = server.current_search
         original_meta = server.search_meta
@@ -385,6 +406,11 @@ class TopicTests(unittest.TestCase):
         script = (server.STATIC_DIR / "app.js").read_text(encoding="utf-8")
         self.assertIn("function renderManualSource(", script)
         self.assertIn("function openManualCoverage(", script)
+        self.assertIn("function openTopicRaw(", script)
+        self.assertIn('data-topic-raw=', script)
+        self.assertIn('data-manual-raw-index=', script)
+        self.assertIn("editorial-summary", script)
+        self.assertIn("/api/topics/", script)
         self.assertIn('fetch("/api/manual/report"', script)
 
 
