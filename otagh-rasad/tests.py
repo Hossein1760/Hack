@@ -4,7 +4,7 @@ from zipfile import ZipFile
 
 import server
 from PIL import Image
-from server import similarity, build_topics, dpapi_transform, build_topic_docx, parse_keywords, message_matches_keywords, extract_event_profile, matches_event_query, classify_relation, RELATION_LABELS
+from server import similarity, build_topics, dpapi_transform, build_topic_docx, parse_keywords, message_matches_keywords, extract_event_profile, matches_event_query, classify_relation, RELATION_LABELS, normalize_channel
 
 class TopicTests(unittest.TestCase):
     def row(self, text, channel):
@@ -218,6 +218,23 @@ class TopicTests(unittest.TestCase):
             self.row("کامیار بهرنگ گفت دولت جدید اسرائیل مقابله با تهدید هسته‌ای و نظامی ایران را دنبال می‌کند.", "channel_c"),
         ]
         self.assertEqual(build_topics(rows, 2), [])
+
+    def test_channel_input_normalizes_common_telegram_link_formats(self):
+        self.assertEqual(normalize_channel("@bbc_persian"), "bbc_persian")
+        self.assertEqual(normalize_channel("https://t.me/bbc_persian"), "bbc_persian")
+        self.assertEqual(normalize_channel("https://t.me/bbc_persian/123?single"), "bbc_persian")
+        self.assertEqual(normalize_channel("https://t.me/s/bbc_persian/123"), "bbc_persian")
+        self.assertEqual(normalize_channel("t.me/bbc_persian/123"), "bbc_persian")
+
+    def test_private_invite_and_private_post_links_are_parsed_without_joining(self):
+        self.assertEqual(normalize_channel("https://t.me/+AbCdEfGhIjKlMnOp"), "invite:AbCdEfGhIjKlMnOp")
+        self.assertEqual(normalize_channel("https://t.me/joinchat/AbCdEfGhIjKlMnOp"), "invite:AbCdEfGhIjKlMnOp")
+        self.assertEqual(normalize_channel("https://t.me/c/123456789/42"), "privateid:123456789")
+
+    def test_non_telegram_urls_are_rejected_for_channel_registration(self):
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException):
+            normalize_channel("https://example.com/not-a-channel")
 
     def test_channel_capacity_is_explicitly_one_hundred(self):
         self.assertEqual(server.MAX_CHANNELS, 100)
