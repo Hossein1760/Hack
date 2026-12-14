@@ -22,7 +22,7 @@ from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, P
 from telethon.tl.types import Channel, ChatInviteAlready, PeerChannel
 from telethon.tl.functions.messages import CheckChatInviteRequest
 
-APP_VERSION = "7.11.0"
+APP_VERSION = "7.12.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -621,6 +621,70 @@ def profile_for_row(row: dict) -> dict:
     return extract_event_profile(row.get("text") or "")
 
 
+def editorial_summary(rows: list[dict]) -> str:
+    """Create a cautious, extractive editorial digest from the supplied story rows.
+
+    This is a presentation helper only. It never searches for or adds messages;
+    callers pass the exact rows already assigned to one topic/source.
+    """
+    def chronology_key(row: dict):
+        value = str(row.get("published_at") or "")
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return (0, parsed.timestamp())
+        except (TypeError, ValueError, OverflowError):
+            return (1, value)
+
+    candidates: list[str] = []
+    normalized_seen: set[str] = set()
+    for row in sorted(rows, key=chronology_key):
+        raw = str(row.get("text") or "").strip()
+        if not raw:
+            continue
+        parts = re.split(r"(?<=[.!؟?])\s+|[\r\n]+", raw)
+        sentence = next(
+            (
+                part.strip(" •▪️🔹-*—–\t")
+                for part in parts
+                if len(part.strip(" •▪️🔹-*—–\t")) >= 38
+                and len(tokenize(part.strip())) >= 6
+            ),
+            ""
+        )
+        if not sentence and len(raw) >= 55 and len(tokenize(raw)) >= 7:
+            sentence = raw
+        if not sentence:
+            continue
+        if len(sentence) > 440:
+            cut = sentence.rfind(" ", 0, 420)
+            sentence = sentence[:cut if cut > 280 else 420].rstrip(" ،؛:") + "…"
+        normalized = normalize_text(sentence)
+        if not normalized or normalized in normalized_seen:
+            continue
+        if any(similarity(sentence, previous) >= 0.88 for previous in candidates[-24:]):
+            continue
+        normalized_seen.add(normalized)
+        candidates.append(sentence)
+
+    if not candidates:
+        return "از پیام‌های این پرونده، جمله‌ای روشن و به‌اندازه کافی کامل برای تهیه خلاصه تحریری به دست نیامد."
+    if len(candidates) == 1:
+        return candidates[0]
+    if len(candidates) == 2:
+        return "در گزارش‌های آغازین، " + candidates[0] + " در تازه‌ترین پیام‌های بازه، " + candidates[-1]
+    middle_index = len(candidates) // 2
+    selected = [candidates[0], candidates[middle_index], candidates[-1]]
+    if len({normalize_text(item) for item in selected}) < len(selected):
+        selected = [candidates[0], candidates[-1]]
+    return (
+        "در آغاز بازه، " + selected[0] +
+        " در ادامه، " + selected[1] +
+        " و در تازه‌ترین پیام‌های بازه، " + selected[-1]
+    )
+
+
 def media_url_for(row: dict) -> str | None:
     name = row.get("media_path")
     if not name:
@@ -630,7 +694,7 @@ def media_url_for(row: dict) -> str | None:
         return "/bank-media/" + str(bank_id) + "/" + quote(Path(name).name)
     return "/media/" + quote(Path(name).name)
 
-def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
+def build_topics(rows: list[dict], min_channels: int = 2, include_all_messages: bool = False) -> list[dict]:
     # هسته هر پرونده ثابت است: پیام‌های بعدی نمی‌توانند با افزودن واژه‌های تازه،
     # تعریف رویداد را تغییر دهند یا دو پرونده مستقل را به هم زنجیر کنند.
     profiles = [(row, profile_for_row(row)) for row in rows]
@@ -710,7 +774,7 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
                         "views": int(item.get("views") or 0),
                         "link": item.get("link")
                     })
-            for item in source_posts[:20]:
+            for item in (source_posts if include_all_messages else source_posts[:20]):
                 relation = classify_relation(item.get("text") or "")
                 shown_posts.append({
                     "text": item.get("text") or "",
@@ -773,6 +837,7 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
             "title": title,
             "keywords": shared_keywords,
             "sample": sample[:500],
+            "summary": editorial_summary(items),
             "channel_count": len(by_channel),
             "post_count": len(items),
             "channels": [x["title"] for x in sources],
@@ -1512,7 +1577,7 @@ def active_posts(q: str = "", limit: int = 6000) -> list[dict]:
     return result
 
 
-def build_manual_source_groups(rows: list[dict], query: str = "") -> list[dict]:
+def build_manual_source_groups(rows: list[dict], query: str = "", topic_title: str = "") -> list[dict]:
     """Group manual-search hits by registered Telegram source."""
     needle = normalize_text(query)
     grouped: dict[str, list[dict]] = {}
@@ -1574,6 +1639,8 @@ def build_manual_source_groups(rows: list[dict], query: str = "") -> list[dict]:
             "key": key,
             "title": title,
             "username": first.get("channel_username"),
+            "topic_title": topic_title or query,
+            "summary": editorial_summary(source_posts),
             "post_count": len(source_posts),
             "newest": first.get("published_at"),
             "cover": cover,
@@ -1594,7 +1661,7 @@ def manual_results(q: str = ""):
             "sources": [],
             "search_meta": search_meta
         }
-    sources = build_manual_source_groups(current_search, q)
+    sources = build_manual_source_groups(current_search, q, search_meta.get("query_text") or q)
     return {
         "query_text": search_meta.get("query_text") or "",
         "source_count": len(sources),
@@ -1615,6 +1682,24 @@ def clear_search():
 @app.get("/api/posts")
 def posts(q: str = "", limit: int = 150):
     return {"items": active_posts(q, limit)}
+
+@app.get("/api/topics/{topic_id}/messages")
+def topic_messages(topic_id: str, min_channels: int = 2):
+    found = build_topics(
+        current_search,
+        max(2, min(30, min_channels)),
+        include_all_messages=True
+    )
+    topic = next((item for item in found if str(item.get("id")) == str(topic_id)), None)
+    if not topic:
+        raise HTTPException(404, "سوژه پیدا نشد یا دیگر در جست‌وجوی جاری وجود ندارد.")
+    return {
+        "id": topic["id"],
+        "title": topic["title"],
+        "post_count": topic["post_count"],
+        "sources": topic["sources"]
+    }
+
 
 @app.get("/api/topics")
 def topics(q: str = "", min_channels: int = 2, limit: int = 100):
