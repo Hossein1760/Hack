@@ -308,5 +308,85 @@ class TopicTests(unittest.TestCase):
             self.assertIn("واکنش", xml)
             self.assertIn("گزارش مستقیم", xml)
 
+
+    def test_manual_search_groups_all_matched_posts_by_registered_outlet(self):
+        rows = [
+            self.row("خبر اول درباره موضوع مورد جست‌وجو", "agency_a"),
+            self.row("خبر دوم درباره موضوع مورد جست‌وجو", "agency_a"),
+            self.row("بازتاب موضوع مورد جست‌وجو", "agency_b"),
+        ]
+        rows[0]["media_path"] = "agency-a-cover.jpg"
+        rows[0]["media_type"] = "image"
+        rows[0]["media_size"] = 12000
+        rows[0]["views"] = 150
+        rows[1]["media_path"] = "agency-a-video.mp4"
+        rows[1]["media_type"] = "video"
+        rows[1]["media_size"] = 300000
+        rows[1]["views"] = 3000
+        rows[2]["media_path"] = "agency-b-cover.jpg"
+        rows[2]["media_type"] = "image"
+        sources = server.build_manual_source_groups(rows)
+        self.assertEqual(len(sources), 2)
+        by_name = {source["title"]: source for source in sources}
+        self.assertEqual(by_name["agency_a"]["post_count"], 2)
+        self.assertEqual(len(by_name["agency_a"]["items"]), 2)
+        self.assertEqual(by_name["agency_a"]["cover"]["type"], "image")
+        self.assertEqual(by_name["agency_a"]["cover"]["url"], "/media/agency-a-cover.jpg")
+        self.assertEqual(by_name["agency_b"]["post_count"], 1)
+
+    def test_manual_source_filter_keeps_only_matching_posts(self):
+        rows = [
+            self.row("خبر درباره نفت و بازار جهانی", "agency_a"),
+            self.row("خبر درباره مذاکرات منطقه‌ای", "agency_a"),
+            self.row("خبر درباره قیمت نفت", "agency_b"),
+        ]
+        sources = server.build_manual_source_groups(rows, "نفت")
+        self.assertEqual(len(sources), 2)
+        self.assertEqual(sum(source["post_count"] for source in sources), 2)
+
+    def test_manual_report_includes_all_results_from_every_source(self):
+        original_rows = server.current_search
+        original_meta = server.search_meta
+        rows = []
+        for index in range(1, 9):
+            channel = "agency_a" if index <= 5 else "agency_b"
+            rows.append(self.row("متن کامل خبر شماره " + str(index) + " درباره موضوع جست‌وجوی دستی", channel))
+            rows[-1]["published_at"] = "2026-12-13T10:" + str(index).zfill(2) + ":00+00:00"
+        try:
+            server.current_search = rows
+            server.search_meta = {
+                "mode": "keywords",
+                "query_text": "موضوع جست‌وجوی دستی",
+                "start_date": "2026-12-01",
+                "end_date": "2026-12-14",
+                "searched_at": "2026-12-14T10:00:00+00:00",
+                "tz_offset_minutes": 0
+            }
+            topic = server.build_manual_report_topic()
+            self.assertEqual(topic["channel_count"], 2)
+            self.assertEqual(topic["post_count"], 8)
+            self.assertEqual(sum(len(source["items"]) for source in topic["sources"]), 8)
+            payload = build_topic_docx(topic, server.search_meta, include_all=True)
+            with ZipFile(BytesIO(payload)) as archive:
+                xml = archive.read("word/document.xml").decode("utf-8")
+                for index in range(1, 9):
+                    self.assertIn("متن کامل خبر شماره " + str(index), xml)
+                self.assertIn("agency_a", xml)
+                self.assertIn("agency_b", xml)
+        finally:
+            server.current_search = original_rows
+            server.search_meta = original_meta
+
+    def test_manual_search_ui_has_outlet_cards_and_export_controls(self):
+        html = server.INDEX_FILE.read_text(encoding="utf-8")
+        self.assertIn('id="manualReportBtn"', html)
+        self.assertIn('id="manualSaveBtn"', html)
+        self.assertIn('id="manualSearchActions"', html)
+        script = (server.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn("function renderManualSource(", script)
+        self.assertIn("function openManualCoverage(", script)
+        self.assertIn('fetch("/api/manual/report"', script)
+
+
 if __name__ == "__main__":
     unittest.main()
