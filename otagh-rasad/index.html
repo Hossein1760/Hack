@@ -176,6 +176,11 @@ button.danger{background:#713c4c;border-color:#a45e70}
     <div class="status"><span id="dot" class="dot"></span><span id="status">حساب تلگرام متصل نیست</span></div>
   </div>
 
+  <div id="searchActivity" class="card" style="display:none;margin:-4px 0 16px">
+    <div id="searchInfo" class="info">پس از انتخاب تاریخ و تعداد پیام، کانال‌ها بررسی می‌شوند. محدودیت زمانی ثابت برای هر کانال وجود ندارد؛ در صورت محدودیت موقت تلگرام، برنامه مکث می‌کند و ادامه می‌دهد.</div>
+    <div id="searchProgress" style="display:none"><div class="progress"><span></span></div><p class="muted">در حال دریافت پیام‌ها و رسانه‌ها از کانال‌ها؛ پیام‌ها و سوژه‌های منطبق به‌تدریج نمایش داده می‌شوند.</p></div>
+  </div>
+
   <section id="dashboard" class="page active">
     <div class="grid">
       <div class="card metric"><small>کانال‌های ثبت‌شده</small><strong id="channels">۰</strong><small>منابع انتخابی</small></div>
@@ -221,8 +226,6 @@ button.danger{background:#713c4c;border-color:#a45e70}
         <button id="saveBankBtn" disabled>▣ ذخیره نتایج در بانک</button>
         <button class="ghost" id="clearBtn">پاک‌کردن نتایج جاری</button>
       </div>
-      <div id="searchInfo" class="info">پس از انتخاب تاریخ و تعداد پیام، کانال‌ها بررسی می‌شوند. محدودیت زمانی ثابت برای هر کانال وجود ندارد؛ در صورت محدودیت موقت تلگرام، برنامه مکث می‌کند و ادامه می‌دهد.</div>
-      <div id="searchProgress" style="display:none"><div class="progress"><span></span></div><p class="muted">در حال دریافت پیام‌ها و رسانه‌ها از کانال‌ها… این کار بسته به تعداد کانال‌ها و طول بازه ممکن است زمان ببرد.</p></div>
     </div>
 
     <div class="head"><h2>سوژه‌های یافته‌شده</h2><button class="ghost" data-go="topics">مشاهده همه</button></div>
