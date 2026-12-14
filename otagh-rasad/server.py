@@ -22,7 +22,7 @@ from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, P
 from telethon.tl.types import Channel, ChatInviteAlready, PeerChannel
 from telethon.tl.functions.messages import CheckChatInviteRequest
 
-APP_VERSION = "7.9.0"
+APP_VERSION = "7.10.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -1511,6 +1511,99 @@ def active_posts(q: str = "", limit: int = 6000) -> list[dict]:
         result.append(item)
     return result
 
+
+def build_manual_source_groups(rows: list[dict], query: str = "") -> list[dict]:
+    """Group manual-search hits by registered Telegram source."""
+    needle = normalize_text(query)
+    grouped: dict[str, list[dict]] = {}
+    for row in rows:
+        key = str(row.get("channel_id") or row.get("channel_username") or row.get("channel_title") or "unknown")
+        if needle and needle not in normalize_text(
+            (row.get("text") or "") + " " +
+            (row.get("channel_title") or "") + " " +
+            (row.get("channel_username") or "")
+        ):
+            continue
+        grouped.setdefault(key, []).append(row)
+
+    sources = []
+    for key, source_posts in grouped.items():
+        source_posts.sort(key=lambda x: x.get("published_at", ""), reverse=True)
+        first = source_posts[0]
+        title = first.get("channel_title") or first.get("channel_username") or "خبرگزاری بدون نام"
+        items = []
+        media_candidates = []
+        for row in source_posts:
+            relation = classify_relation(row.get("text") or "")
+            item = {
+                "text": row.get("text") or "",
+                "published_at": row.get("published_at"),
+                "link": row.get("link"),
+                "media_type": row.get("media_type"),
+                "media_url": media_url_for(row),
+                "media_size": int(row.get("media_size") or 0),
+                "views": int(row.get("views") or 0),
+                "relation_type": relation,
+                "relation_label": RELATION_LABELS.get(relation, "گزارش مستقیم")
+            }
+            items.append(item)
+            if item["media_url"] and item["media_type"] in ("image", "video"):
+                media_candidates.append({
+                    "url": item["media_url"],
+                    "type": item["media_type"],
+                    "views": item["views"],
+                    "size": item["media_size"],
+                    "link": item["link"],
+                    "published_at": item["published_at"]
+                })
+
+        # Prefer an actual image for the outlet cover. Use video only when
+        # the source has no image attachment in the matched search results.
+        image_candidates = [item for item in media_candidates if item["type"] == "image"]
+        candidates = image_candidates or media_candidates
+        candidates.sort(
+            key=lambda item: (
+                int(item.get("views") or 0),
+                int(item.get("size") or 0),
+                item.get("published_at") or ""
+            ),
+            reverse=True
+        )
+        cover = dict(candidates[0]) if candidates else None
+        sources.append({
+            "key": key,
+            "title": title,
+            "username": first.get("channel_username"),
+            "post_count": len(source_posts),
+            "newest": first.get("published_at"),
+            "cover": cover,
+            "items": items
+        })
+
+    sources.sort(key=lambda source: source.get("newest") or "", reverse=True)
+    return sources
+
+
+@app.get("/api/manual-results")
+def manual_results(q: str = ""):
+    if search_meta.get("mode") != "keywords":
+        return {
+            "query_text": "",
+            "source_count": 0,
+            "post_count": 0,
+            "sources": [],
+            "search_meta": search_meta
+        }
+    sources = build_manual_source_groups(current_search, q)
+    return {
+        "query_text": search_meta.get("query_text") or "",
+        "source_count": len(sources),
+        "post_count": sum(source["post_count"] for source in sources),
+        "sources": sources,
+        "search_meta": search_meta
+    }
+
+
 @app.post("/api/search/clear")
 def clear_search():
     global current_search, search_meta
@@ -1707,7 +1800,7 @@ def add_report_bullet(document, text: str):
     set_paragraph_rtl(paragraph)
     return paragraph
 
-def build_topic_docx(topic: dict, meta: dict) -> bytes:
+def build_topic_docx(topic: dict, meta: dict, include_all: bool = False) -> bytes:
     document = Document()
     section = document.sections[0]
     section.page_width = Inches(8.27)
@@ -1763,7 +1856,7 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
         for item in source.get("items", []):
             all_items.append((item.get("published_at") or "", source.get("title") or "", item))
     all_items.sort(key=lambda x:x[0])
-    for index, (published, channel_name, item) in enumerate(all_items[:12], start=1):
+    for index, (published, channel_name, item) in enumerate(all_items if include_all else all_items[:12], start=1):
         try:
             report_tz = timezone(timedelta(minutes=-int(meta.get("tz_offset_minutes", 0) or 0)))
             stamp = datetime.fromisoformat(published.replace("Z", "+00:00")).astimezone(report_tz).strftime("%Y-%m-%d %H:%M")
@@ -1771,7 +1864,7 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
             stamp = published
         excerpt = (item.get("text") or "پیام رسانه‌ای بدون متن").strip()
         relation_label = item.get("relation_label") or RELATION_LABELS.get(classify_relation(item.get("text") or ""), "گزارش مستقیم")
-        add_report_numbered_paragraph(document, index, stamp + " | " + channel_name + " | " + relation_label + " | " + excerpt[:650])
+        add_report_numbered_paragraph(document, index, stamp + " | " + channel_name + " | " + relation_label + " | " + (excerpt if include_all else excerpt[:650]))
 
     voices = document.add_heading("مواضع رسانه‌ها و کانال‌های خبری", level=2)
     set_paragraph_rtl(voices)
@@ -1779,11 +1872,11 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
         source_heading = document.add_heading(source.get("title") or source.get("username") or "کانال", level=3)
         set_paragraph_rtl(source_heading)
         blocks = []
-        for item in source.get("items", [])[:5]:
+        for item in (source.get("items", []) if include_all else source.get("items", [])[:5]):
             text = (item.get("text") or "پیام رسانه‌ای بدون متن").strip()
             link = item.get("link") or ""
             relation_label = item.get("relation_label") or RELATION_LABELS.get(classify_relation(text), "گزارش مستقیم")
-            blocks.append("[" + relation_label + "] " + text[:1800] + (("\nپیوند پیام: " + link) if link else ""))
+            blocks.append("[" + relation_label + "] " + (text if include_all else text[:1800]) + (("\nپیوند پیام: " + link) if link else ""))
         add_report_paragraph(document, "\n\n".join(blocks) or "متنی برای این منبع ثبت نشده است.")
 
     buzz = document.add_heading("حواشی و شایعات در فضای مجازی", level=2)
@@ -1791,7 +1884,7 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
     add_report_paragraph(document, "روایت‌ها و برجسته‌سازی‌های رسانه‌ای")
     seen = set()
     for source in sources:
-        for item in source.get("items", [])[:3]:
+        for item in (source.get("items", []) if include_all else source.get("items", [])[:3]):
             excerpt = " ".join((item.get("text") or "").split())
             if not excerpt:
                 continue
@@ -1799,7 +1892,7 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
             if fingerprint in seen:
                 continue
             seen.add(fingerprint)
-            add_report_bullet(document, (source.get("title") or "کانال") + ": " + excerpt[:700])
+            add_report_bullet(document, (source.get("title") or "کانال") + ": " + (excerpt if include_all else excerpt[:700]))
 
     scenarios = document.add_heading("سناریو های احتمالی از ادامه روند سوژه", level=2)
     set_paragraph_rtl(scenarios)
@@ -1812,6 +1905,59 @@ def build_topic_docx(topic: dict, meta: dict) -> bytes:
     output = io.BytesIO()
     document.save(output)
     return output.getvalue()
+
+def build_manual_report_topic() -> dict:
+    if search_meta.get("mode") != "keywords" or not current_search:
+        raise HTTPException(400, "برای ساخت رصدنامه، ابتدا یک جست‌وجوی دستی دارای نتیجه اجرا کن.")
+    sources = build_manual_source_groups(current_search)
+    if not sources:
+        raise HTTPException(400, "در جست‌وجوی دستی نتیجه‌ای برای گزارش وجود ندارد.")
+    source_items = []
+    media = []
+    for source in sources:
+        source_items.append({
+            "title": source["title"],
+            "username": source.get("username"),
+            "post_count": source["post_count"],
+            "newest": source["newest"],
+            "items": source["items"]
+        })
+        cover = source.get("cover")
+        if cover and cover.get("type") == "image":
+            media.append({
+                "url": cover["url"], "type": "image",
+                "channel": source["title"], "views": cover.get("views", 0),
+                "size": cover.get("size", 0), "link": cover.get("link")
+            })
+    query = str(search_meta.get("query_text") or "جست‌وجوی دستی").strip()
+    fingerprint = hashlib.sha1(
+        (query + "|" + str(search_meta.get("searched_at") or "")).encode("utf-8")
+    ).hexdigest()[:16]
+    post_count = sum(source["post_count"] for source in sources)
+    return {
+        "id": fingerprint,
+        "title": query[:220],
+        "sample": "پرونده گردآوری‌شده از " + str(len(sources)) +
+                  " خبرگزاری و کانال ثبت‌شده، بر اساس نتایج جست‌وجوی دستی.",
+        "channel_count": len(sources),
+        "post_count": post_count,
+        "sources": source_items,
+        "media": media
+    }
+
+
+@app.post("/api/manual/report")
+def download_manual_report():
+    topic = build_manual_report_topic()
+    payload = build_topic_docx(topic, search_meta, include_all=True)
+    file_name = "Rasadnameh-manual-" + str(topic.get("id", "search"))[:12] + ".docx"
+    encoded = quote(file_name)
+    return StreamingResponse(
+        io.BytesIO(payload),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition":f"attachment; filename={file_name}; filename*=UTF-8''{encoded}"}
+    )
+
 
 @app.post("/api/report")
 def download_topic_report(body: ReportRequest):
