@@ -158,15 +158,32 @@ function searchSummary(result) {
 async function runSearch() {
   if (state.busy) return;
   const start = $("startDate").value, end = $("endDate").value;
+  const mode = $("searchMode").value;
+  const maxMessages = Number($("maxPerChannel").value);
+  const keywords = $("searchKeywords")?.value || "";
   if (!start || !end) return toast("تاریخ شروع و پایان را تعیین کن.", "error");
-  if (end < start) return toast("تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.", "error");
+  if (end < start) return toast("تاریخ پایان نمی‌تواند قبل از شروع باشد.", "error");
+  if (!Number.isInteger(maxMessages) || maxMessages < 1 || maxMessages > 50000) {
+    return toast("حداکثر پیام باید عددی بین ۱ تا ۵۰٬۰۰۰ باشد.", "error");
+  }
+  if (mode === "keywords" && !keywords.trim()) {
+    return toast("برای جست‌وجوی دستی، کلیدواژه یا عبارت موردنظر را وارد کن.", "error");
+  }
+
   state.busy = true;
   $("searchBtn").disabled = true;
   $("searchProgress").style.display = "block";
   $("topicThreshold").value = String($("minChannels").value || 2);
-  setPage("topics");
-  $("searchInfo").textContent = "در حال ارتباط با تلگرام و بررسی کانال‌ها…";
-  $("topicList").innerHTML = '<div class="empty">در حال دریافت پیام‌ها؛ سوژه‌های مشترک به‌محض شناسایی نمایش داده می‌شوند.</div>';
+  setPage(mode === "keywords" ? "posts" : "topics");
+  $("searchInfo").textContent = mode === "keywords"
+    ? "جست‌وجوی دستی کلیدواژه‌ها در کانال‌ها آغاز می‌شود…"
+    : "در حال بررسی متن کانال‌ها و کشف سوژه‌های مشترک…";
+  if (mode === "keywords") {
+    $("postList").innerHTML = '<div class="empty">به‌محض یافتن پیام‌های دارای کلیدواژه، اینجا نمایش داده می‌شوند.</div>';
+  } else {
+    $("topicList").innerHTML = '<div class="empty">در حال دریافت پیام‌ها؛ سوژه‌های مشترک به‌محض شناسایی نمایش داده می‌شوند.</div>';
+  }
+
   try {
     const response = await fetch("/api/search", {
       method:"POST", cache:"no-store",
@@ -174,7 +191,10 @@ async function runSearch() {
       body:JSON.stringify({
         start_date:start, end_date:end,
         min_channels:Number($("minChannels").value || 2),
-        max_per_channel:Number($("maxPerChannel").value || 500),
+        max_per_channel:maxMessages,
+        mode,
+        keywords,
+        keyword_match:$("keywordMatch")?.value || "any",
         tz_offset_minutes:new Date(start + "T00:00:00").getTimezoneOffset()
       })
     });
@@ -197,16 +217,23 @@ async function runSearch() {
         const event = JSON.parse(line);
         if (event.type === "started") {
           state.currentMeta = event.search_meta || {};
-          $("searchInfo").textContent = "جست‌وجو آغاز شد؛ نتایج به‌تدریج نمایش داده می‌شوند.";
+          $("searchInfo").textContent = mode === "keywords"
+            ? "جست‌وجوی دستی آغاز شد؛ پیام‌های منطبق تدریجی نمایش داده می‌شوند."
+            : "جست‌وجو آغاز شد؛ سوژه‌های مشترک به‌تدریج نمایش داده می‌شوند.";
         } else if (event.type === "progress") {
           state.currentMeta = event.search_meta || {};
           const progressText = "بررسی " + Number(event.completed_channels).toLocaleString("fa-IR") +
             " از " + Number(event.channel_count).toLocaleString("fa-IR") + " کانال · " +
-            Number(event.post_count).toLocaleString("fa-IR") + " پیام · " +
-            Number(event.topic_count).toLocaleString("fa-IR") + " سوژه مشترک";
+            Number(event.post_count).toLocaleString("fa-IR") +
+            (mode === "keywords" ? " پیام منطبق" : " پیام دریافت‌شده") +
+            (mode === "topics" ? " · " + Number(event.topic_count).toLocaleString("fa-IR") + " سوژه مشترک" : "");
           $("searchInfo").textContent = progressText +
-            (event.last_channel ? " · آخرین منبع: " + event.last_channel : "");
-          await Promise.all([loadTopics(), loadPosts()]);
+            (event.last_channel ? " · منبع در حال بررسی: " + event.last_channel : "");
+          if (mode === "keywords") {
+            await loadPosts();
+          } else {
+            await Promise.all([loadTopics(), loadPosts()]);
+          }
         } else if (event.type === "complete") {
           finalResult = event;
         }
@@ -220,7 +247,9 @@ async function runSearch() {
     state.currentMeta = finalResult.search_meta || {};
     searchSummary(finalResult);
     await refreshStatus();
-    await Promise.all([loadTopics(), loadPosts()]);
+    await loadPosts();
+    if (mode === "topics") await loadTopics();
+    else setPage("posts");
     toast("جست‌وجو کامل شد.", "success");
   } catch (error) {
     $("searchInfo").textContent = error.message;
@@ -259,7 +288,7 @@ function renderPost(post) {
 async function loadPosts() {
   if (!$("postList")) return;
   try {
-    const q = new URLSearchParams({ q:$("postQuery")?.value || "", limit:"5000" });
+    const q = new URLSearchParams({ q:$("postQuery")?.value || "", limit:"12000" });
     const data = await api("/api/posts?" + q.toString());
     $("postList").innerHTML = data.items.length
       ? data.items.map(renderPost).join("")
@@ -500,6 +529,14 @@ function bindEvents() {
     try { localStorage.removeItem("otagh-rasad-theme"); localStorage.removeItem("otagh-rasad-font"); } catch {}
     applyAppearance();
     toast("تنظیمات ظاهری به حالت اولیه برگشت.", "success");
+  });
+  $("searchMode").addEventListener("change", () => {
+    const manual = $("searchMode").value === "keywords";
+    $("keywordSearchFields").style.display = manual ? "grid" : "none";
+    $("searchBtn").textContent = manual ? "⌕ جست‌وجوی کلیدواژه در کانال‌ها" : "⌕ جست‌وجو و کشف سوژه‌ها";
+    $("searchModeHelp").textContent = manual
+      ? "در حالت دستی، فقط پیام‌هایی نمایش داده می‌شوند که کلیدواژه‌ها یا عبارت‌های واردشده را داشته باشند. گزینه «هرکدام» با وجود یک کلیدواژه و گزینه «همه» با وجود تمام کلیدواژه‌ها در یک پیام تطبیق می‌دهد."
+      : "در حالت خودکار، متن پیام‌ها به واژه‌های کلیدی شکسته می‌شود. پیام‌هایی که دست‌کم دو کلیدواژه مشترک داشته باشند در یک گروه قرار می‌گیرند؛ سوژه وقتی نمایش داده می‌شود که در حداقل تعداد کانال مستقل انتخاب‌شده تکرار شده باشد.";
   });
   $("searchBtn").addEventListener("click", runSearch);
   $("saveBankBtn").addEventListener("click", saveBank);
