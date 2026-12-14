@@ -4,7 +4,7 @@ from zipfile import ZipFile
 
 import server
 from PIL import Image
-from server import similarity, build_topics, dpapi_transform, build_topic_docx, parse_keywords, message_matches_keywords, extract_event_profile, matches_event_query, classify_relation, RELATION_LABELS, normalize_channel
+from server import similarity, build_topics, dpapi_transform, build_topic_docx, parse_keywords, message_matches_keywords, extract_event_profile, matches_event_query, matches_manual_query, classify_relation, RELATION_LABELS, normalize_channel
 
 class TopicTests(unittest.TestCase):
     def row(self, text, channel):
@@ -167,6 +167,34 @@ class TopicTests(unittest.TestCase):
         self.assertTrue(matches_event_query("واکنش تهران به پیشنهاد کمک بشردوستانه واشنگتن", profile))
         self.assertTrue(matches_event_query("تحلیل پیامدهای رد کمک بشردوستانه آمریکا به ایران", profile))
         self.assertFalse(matches_event_query("آمریکا کمک‌های بشردوستانه را به سوریه ارسال کرد", profile))
+
+    def test_manual_search_accepts_single_word_and_exact_phrase(self):
+        message = "وزارت خارجه ایران پیشنهاد تازه آمریکا را بررسی کرد."
+        self.assertTrue(matches_manual_query(message, "ایران", extract_event_profile("ایران")))
+        self.assertTrue(matches_manual_query(message, "پیشنهاد تازه آمریکا", extract_event_profile("پیشنهاد تازه آمریکا")))
+        self.assertTrue(matches_manual_query("قیمت نفت در بازار جهانی افزایش یافت", "نفت", extract_event_profile("نفت")))
+
+    def test_manual_sentence_search_keeps_event_precision(self):
+        query = "کمک‌های بشردوستانه آمریکا به ایران که رد شد"
+        profile = extract_event_profile(query)
+        self.assertTrue(matches_manual_query(
+            "آمریکا پیشنهاد کمک های بشردوستانه به ایران را مطرح کرد و تهران آن را رد کرد.", query, profile
+        ))
+        self.assertTrue(matches_manual_query(
+            "واکنش تهران به پیشنهاد کمک بشردوستانه واشنگتن", query, profile
+        ))
+        self.assertFalse(matches_manual_query(
+            "آمریکا کمک‌های بشردوستانه را برای سوریه ارسال کرد", query, profile
+        ))
+
+    def test_manual_search_matches_multiple_terms_without_event_profile(self):
+        query = "ایران و آمریکا"
+        self.assertTrue(matches_manual_query(
+            "خبر مربوط به ایران و آمریکا منتشر شد", query, extract_event_profile(query)
+        ))
+        self.assertFalse(matches_manual_query(
+            "خبر مربوط به روسیه و چین منتشر شد", query, extract_event_profile(query)
+        ))
 
     def test_kuwait_radio_center_attack_does_not_absorb_other_drone_incidents(self):
         rows = [
