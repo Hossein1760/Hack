@@ -174,7 +174,7 @@ ACTOR_ALIASES = {
 }
 
 EVENT_ACTIONS = {
-    "کمک": ["کمک بشردوستانه","کمک انسانی","امداد بشردوستانه","امداد انسانی","کمک مالی","کمک تسلیحاتی"],
+    "کمک": ["کمک بشردوستانه","کمک های بشردوستانه","کمک انسانی","امداد بشردوستانه","امداد انسانی","کمک مالی","کمک تسلیحاتی"],
     "رد_پیشنهاد": ["رد کرد","رد شد","نپذیرفت","نپذیرند","نمی‌پذیرد","نمی پذیرد","مخالفت کرد","پیشنهاد را رد"],
     "پیشنهاد": ["پیشنهاد داد","پیشنهاد کرد","پیشنهاد","ارائه کرد","اعلام آمادگی","آمادگی برای"],
     "مذاکره": ["مذاکره","مذاکرات","گفتگو","گفت‌وگو","مذاکره کرد","رایزنی"],
@@ -195,7 +195,7 @@ EVENT_ACTIONS = {
 }
 
 EVENT_OBJECTS = {
-    "کمک_بشردوستانه": ["کمک بشردوستانه","کمک انسانی","امداد بشردوستانه","امداد انسانی"],
+    "کمک_بشردوستانه": ["کمک بشردوستانه","کمک های بشردوستانه","کمک انسانی","امداد بشردوستانه","امداد انسانی"],
     "کمک_مالی": ["کمک مالی","حمایت مالی"],
     "کمک_تسلیحاتی": ["کمک تسلیحاتی","کمک نظامی","تسلیحات"],
     "مذاکرات": ["مذاکره","مذاکرات","گفتگو","گفت‌وگو","رایزنی"],
@@ -379,7 +379,7 @@ def event_pair_score(left: dict, right: dict) -> float:
     if shared_actions and shared_objects and (shared_focus or has_relation_context):
         return score + 1.0
     if not (left["entities"] or right["entities"] or left["actions"] or right["actions"] or left["objects"] or right["objects"]):
-        return score if len(shared_focus) >= 2 else 0.0
+        return score + 4.0 if len(shared_focus) >= 2 else 0.0
     if shared_entities and has_relation_context and (shared_actions or shared_objects) and (shared_objects or shared_focus):
         return score + 0.5
     return 0.0
