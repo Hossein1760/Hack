@@ -73,6 +73,7 @@ class TopicTests(unittest.TestCase):
         self.assertFalse(message_matches_keywords(message, ["مذاکرات", "درگیری"], "all"))
         self.assertTrue(message_matches_keywords(message, ["مذاکرات", "ایران"], "all"))
         self.assertTrue(message_matches_keywords(message, ["ایران و آمریکا"], "any"))
+        self.assertTrue(message_matches_keywords("مذاکرات ایران ادامه یافت", ["مذاکره"], "any"))
 
     def test_dpapi_roundtrip(self):
         value = b"test-secret"
