@@ -182,6 +182,7 @@ def message_matches_keywords(text: str, keywords: list[str], match_mode: str = "
     normalized = normalize_text(text)
     tokens = tokenize(normalized)
     def matches(term: str) -> bool:
+        term = normalize_text(term).strip()
         if " " in term:
             return term in normalized
         if term in tokens:
