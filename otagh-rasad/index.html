@@ -217,6 +217,49 @@ button.danger{background:#713c4c;border-color:#a45e70}
 }
 
 
+
+.channel-selection-panel{margin:14px 0;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--panel2)}
+.channel-selection-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.channel-selection-head h3{margin:0 0 3px;font-size:13px;color:var(--text)}
+.channel-selection-head .muted{font-size:10px}
+.channel-selection-actions{display:flex;gap:7px;flex-wrap:wrap}
+.channel-selection-actions button{font-size:10px;padding:7px 10px;min-height:36px}
+.channel-filter{max-width:100%;margin-bottom:9px}
+.channel-picker-list{display:grid;gap:7px;max-height:360px;overflow:auto;padding:2px;scrollbar-width:thin}
+.channel-picker-group{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.channel-picker-group summary{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;padding:9px 11px;font-size:11px;font-weight:800;color:var(--text);list-style:none}
+.channel-picker-group summary::-webkit-details-marker{display:none}
+.channel-picker-group summary small{color:var(--muted);font-weight:500}
+.channel-picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px;padding:3px 8px 9px}
+.channel-choice-row{display:flex;align-items:center;gap:8px;min-width:0;padding:7px 6px;border-radius:8px;cursor:pointer}
+.channel-choice-row:hover{background:var(--panel2)}
+.channel-choice-row input{width:17px;height:17px;flex:0 0 17px;accent-color:var(--cyan)}
+.channel-choice-name{font-size:11px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.channel-choice-row small{font-size:9px;color:var(--muted);max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.channel-selection-note{font-size:10px;margin:9px 2px 0}
+.channel-manager-list{display:grid;gap:14px}
+.channel-manager-group{padding:10px 12px;border:1px solid var(--line);border-radius:13px;background:var(--panel2)}
+.channel-manager-group h3{display:flex;align-items:center;gap:7px;font-size:13px;margin:0 0 8px}
+.channel-manager-group h3 span{font-size:10px;color:var(--muted);font-weight:500}
+.channel-manager-row{display:flex;align-items:center;gap:11px;padding:9px 2px;border-top:1px solid var(--line)}
+.channel-manager-row:first-of-type{border-top:0}
+.channel-manager-row .grow{min-width:0;display:grid;gap:3px}
+.channel-manager-row .grow b{font-size:12px;color:var(--text)}
+.channel-manager-row .grow a{font-size:10px;color:var(--cyan);overflow-wrap:anywhere;max-width:100%}
+.channel-manager-row .grow small{font-size:9px;color:var(--muted)}
+.channel-manager-row .pill{white-space:nowrap;font-size:9px}
+@media(max-width:600px){
+  .channel-selection-panel{padding:10px}
+  .channel-selection-head{align-items:flex-start}
+  .channel-selection-actions{width:100%}
+  .channel-selection-actions button{flex:1}
+  .channel-picker-grid{grid-template-columns:1fr}
+  .channel-manager-row{align-items:flex-start;flex-wrap:wrap}
+  .channel-manager-row .grow{flex:1 1 calc(100% - 20px)}
+  .channel-manager-row .pill{margin-right:auto}
+  .channel-manager-row .danger{min-height:38px}
+}
+
 /* Manual-search results: one Instagram-style card for each registered outlet */
 .manual-source-feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;align-items:start}
 .manual-source-card .manual-source-cover{cursor:pointer}
@@ -326,6 +369,18 @@ button.danger{background:#713c4c;border-color:#a45e70}
           <div class="info">در این حالت لازم نیست تمام عبارت عیناً در پیام وجود داشته باشد. تطبیق بر اساس بازیگرها، کنش، موضوع رویداد و نشانه‌های خبری انجام می‌شود.</div>
         </div>
       </div>
+      <section class="channel-selection-panel" aria-label="انتخاب کانال‌های جست‌وجو">
+        <div class="channel-selection-head">
+          <div><h3>انتخاب کانال‌های مورد بررسی</h3><span id="selectedChannelCount" class="muted">۰ کانال انتخاب شده</span></div>
+          <div class="channel-selection-actions">
+            <button type="button" class="ghost" id="selectAllChannels">انتخاب همه</button>
+            <button type="button" class="ghost" id="clearAllChannels">برداشتن انتخاب همه</button>
+          </div>
+        </div>
+        <input id="searchChannelFilter" class="field channel-filter" type="search" placeholder="فیلتر نام کانال یا گروه رسانه‌ای">
+        <div id="searchChannelPicker" class="channel-picker-list"><div class="empty">در حال بارگذاری فهرست کانال‌ها…</div></div>
+        <p class="muted channel-selection-note">این انتخاب در جست‌وجوی خودکار و جست‌وجوی دستی یکسان است و برای دفعات بعد نیز در همین رایانه نگهداری می‌شود.</p>
+      </section>
       <div class="info" id="searchModeHelp">در حالت خودکار، پیام‌ها بر اساس قاب رویداد شامل بازیگر، کنش، موضوع و نشانه‌های مرتبط گروه‌بندی می‌شوند. واکنش‌ها، تحلیل‌ها، تکذیب‌ها و پیامدهای مرتبط نیز در همان پرونده و با برچسب جداگانه قرار می‌گیرند.</div>
       <div class="actions search-actions">
         <button class="primary" id="searchBtn">⌕ جست‌وجو و کشف سوژه‌ها</button>
@@ -358,8 +413,8 @@ button.danger{background:#713c4c;border-color:#a45e70}
 
   <section id="sources" class="page">
     <div class="head"><h2>کانال‌های انتخابی برای پایش</h2><div class="actions" style="margin:0;align-items:center"><span id="channelCapacity" class="pill">۰ / ۱۰۰ کانال</span><button class="primary" id="add">＋ افزودن کانال</button></div></div>
-    <div class="notice">کانال‌های عمومی یا کانال‌هایی را وارد کن که حساب شخصی متصل به آن‌ها دسترسی مشاهده دارد. نیازی نیست ربات مدیر کانال باشد.</div>
-    <div class="card" id="sourceList"><div class="empty">هنوز کانالی ثبت نشده است.</div></div>
+    <div class="notice">فهرست رسانه‌های خبری فارسی‌زبان در اولین اجرای نسخه ۷.۱۳ به‌صورت پیش‌فرض اضافه می‌شود. لینک کامل هر کانال با نشانی https://t.me/ در دسترس است. دسترسی واقعی حساب تلگرام در نخستین جست‌وجو بررسی خواهد شد؛ رسانه‌های خصوصی یا محدودشده بدون مجوز حساب دریافت نمی‌شوند.</div>
+    <div class="card channel-manager-list" id="sourceList"><div class="empty">در حال بارگذاری فهرست کانال‌ها…</div></div>
   </section>
 
   <section id="settings" class="page">
