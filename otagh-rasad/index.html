@@ -217,10 +217,43 @@ button.danger{background:#713c4c;border-color:#a45e70}
   .manual-output-actions button{width:100%}
 }
 
+
+/* Professional application welcome screen */
+#appShell{visibility:hidden}
+.welcome-screen{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;overflow:hidden;padding:28px;background:radial-gradient(ellipse at 50% 18%,#183b59 0%,#0b1c2e 48%,#050d18 100%);color:#f4f8fc}
+.welcome-screen:before{content:"";position:absolute;inset:0;opacity:.15;background-image:linear-gradient(rgba(139,183,211,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(139,183,211,.13) 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(to bottom,black,transparent 88%)}
+.welcome-glow{position:absolute;width:420px;height:420px;border-radius:50%;filter:blur(90px);opacity:.2;pointer-events:none}
+.welcome-glow-one{background:#1b9ca8;top:-230px;right:-100px}
+.welcome-glow-two{background:#286ed1;bottom:-260px;left:-100px}
+.welcome-content{position:relative;width:min(760px,100%);display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(24px,5vw,54px) clamp(18px,4vw,48px);border:1px solid rgba(151,192,220,.23);border-radius:28px;background:linear-gradient(145deg,rgba(18,43,66,.82),rgba(7,20,34,.88));box-shadow:0 28px 90px rgba(0,0,0,.38);backdrop-filter:blur(16px)}
+.welcome-logo{width:clamp(112px,19vw,174px);height:clamp(112px,19vw,174px);object-fit:contain;background:transparent;filter:url(#remove-dark-background);margin-bottom:20px}
+.welcome-rule{width:76px;height:3px;border-radius:5px;background:linear-gradient(90deg,#3dd2d1,#4e9be8);margin:0 0 22px}
+.welcome-content h1{font-size:clamp(21px,3.8vw,35px);line-height:1.9;font-weight:800;margin:0;color:#f6fbff;letter-spacing:-.4px}
+.welcome-content h2{font-size:clamp(17px,2.7vw,24px);font-weight:600;line-height:1.9;margin:6px 0 0;color:#9fe0e5}
+.welcome-credit{font-size:clamp(12px,1.8vw,15px);color:#b7c8d8;margin:17px 0 27px}
+.welcome-enter{min-width:190px;padding:13px 28px;border:1px solid rgba(115,210,220,.5);border-radius:13px;background:linear-gradient(110deg,#176c9c,#167f8c);color:#fff;font-size:15px;font-weight:700;box-shadow:0 10px 28px rgba(15,126,150,.22)}
+.welcome-enter span{display:inline-block;margin-right:8px;font-size:19px;vertical-align:-1px}
+.welcome-enter:hover{filter:brightness(1.12);transform:translateY(-2px)}
+.welcome-footnote{font-size:10px;color:#7f9bb2;margin-top:27px;letter-spacing:.1px}
+.brand img,footer img{background:transparent;filter:url(#remove-dark-background)}
+@media(max-width:600px){.welcome-screen{padding:14px}.welcome-content{border-radius:21px;padding:30px 18px}.welcome-logo{margin-bottom:14px}.welcome-content h1{line-height:1.8}.welcome-credit{margin:12px 0 22px}.welcome-footnote{margin-top:22px}}
+
 </style>
 </head>
 <body data-theme="ocean">
-<div class="shell">
+<div id="welcomeScreen" class="welcome-screen" role="dialog" aria-label="معرفی سامانه">
+  <div class="welcome-glow welcome-glow-one"></div><div class="welcome-glow welcome-glow-two"></div>
+  <div class="welcome-content">
+    <img class="welcome-logo" src="/static/logo.svg" alt="نشان اتاق رصد تبیین">
+    <div class="welcome-rule"></div>
+    <h1>سامانه پایش و رصد سوژه‌های فضای مجازی</h1>
+    <h2>اتاق رصد تبیین</h2>
+    <p class="welcome-credit">تولید و توسعه: حسین روحی</p>
+    <button id="enterApplication" class="welcome-enter" type="button">ورود به سامانه <span aria-hidden="true">←</span></button>
+    <div class="welcome-footnote">سامانه تخصصی پایش، تحلیل و کشف سوژه‌های رسانه‌ای</div>
+  </div>
+</div>
+<div class="shell" id="appShell">
 <aside class="side">
   <div class="brand"><img src="/static/logo.svg" alt="لوگوی اتاق رصد تبیین"><div><b>اتاق رصد تبیین</b><small>#اتاق_رصد_تبیین</small></div></div>
   <nav class="nav" id="nav">
