@@ -729,8 +729,8 @@ async def run_search(body: SearchRequest):
                 "mode":mode, "keywords":keywords, "search_meta":search_meta
             }, ensure_ascii=False) + "\n"
 
-            # یک درخواست تاریخچه در هر لحظه تا احتمال FloodWait کاهش یابد.
-            semaphore = asyncio.Semaphore(1)
+            # حداکثر دو کانال هم‌زمان بررسی می‌شوند؛ مکث FloodWait هر کانال مستقل رعایت می‌شود.
+            semaphore = asyncio.Semaphore(2)
 
             async def scan_one(row):
                 async with semaphore:
