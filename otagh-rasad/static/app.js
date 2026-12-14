@@ -12,8 +12,7 @@ const state = {
   stopRequested: false,
   topicsById: Object.create(null),
   manualSources: [],
-  manualQueryText: "",
-  savingBank: false
+  manualQueryText: ""
 };
 
 function esc(value) {
@@ -586,29 +585,18 @@ function filenameFromHeader(header, fallback) {
   if (!match) return fallback;
   try { return decodeURIComponent(match[1]); } catch { return match[1]; }
 }
-async function saveBank() {
-  if (state.savingBank) return;
-  state.savingBank = true;
-  const buttons = ["saveBankBtn","saveBankPageBtn","manualSaveBtn"].map($).filter(Boolean);
-  buttons.forEach(button => button.disabled = true);
+function saveBank() {
   try {
     toast("در حال آماده‌سازی بانک و بسته‌بندی رسانه‌ها…");
-    const response = await fetch("/api/bank/export", {method:"POST"});
-    if (!response.ok) {
-      const problem = await response.json().catch(() => ({}));
-      throw new Error(problem.detail || "ساخت فایل بانک ناموفق بود.");
-    }
-    const blob = await response.blob();
-    const filename = filenameFromHeader(response.headers.get("Content-Disposition"), "otagh-rasad-bank.zip");
-    downloadBlob(blob, filename);
-    toast("فایل ZIP شامل پیام‌ها، اطلاعات جست‌وجو و رسانه‌های دریافت‌شده ذخیره شد.", "success");
-  } catch (error) {
-    toast(error.message, "error");
-  } finally {
-    state.savingBank = false;
-    const canSave = Number(state.currentMeta.post_count || 0) > 0;
-    buttons.forEach(button => button.disabled = !canSave);
-  }
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = "/api/bank/export";
+    form.style.display = "none";
+    document.body.appendChild(form);
+    form.submit();
+    setTimeout(() => form.remove(), 1500);
+    toast("درخواست دانلود بانک ارسال شد؛ فایل ZIP در پوشه دانلودها ذخیره می‌شود.", "success");
+  } catch (error) { toast(error.message, "error"); }
 }
 async function loadBankFile(file) {
   if (!file) return;
