@@ -141,7 +141,7 @@ STOP_WORDS = {
 
 def tokenize(text: str) -> set[str]:
     value = normalize_text(text)
-    words = re.findall(r"[\\w\\u0600-\\u06FF]{3,}", value)
+    words = re.findall(r"[\w\u0600-\u06FF]{3,}", value)
     result = set()
     for word in words:
         if word in STOP_WORDS:
@@ -155,7 +155,7 @@ def tokenize(text: str) -> set[str]:
     return result
 
 def parse_keywords(value: str) -> list[str]:
-    parts = re.split(r"[,،;؛\\n\\r]+", value or "")
+    parts = re.split(r"[,،;؛\n\r]+", value or "")
     found, seen = [], set()
     for part in parts:
         term = normalize_text(part).strip()
@@ -175,8 +175,8 @@ def message_matches_keywords(text: str, keywords: list[str], match_mode: str = "
             return term in normalized
         if term in tokens:
             return True
-        return bool(re.search(r"(?<![\\w\\u0600-\\u06FF])" + re.escape(term) +
-                              r"(?![\\w\\u0600-\\u06FF])", normalized))
+        return bool(re.search(r"(?<![\w\u0600-\u06FF])" + re.escape(term) +
+                              r"(?![\w\u0600-\u06FF])", normalized))
     results = [matches(term) for term in keywords]
     return all(results) if match_mode == "all" else any(results)
 
