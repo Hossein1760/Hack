@@ -537,7 +537,8 @@ async def scan_channel_for_range(
     limit: int,
     keywords: list[str] | None = None,
     keyword_match: str = "any",
-    on_batch=None
+    on_batch=None,
+    on_wait=None
 ) -> list[dict]:
     entity = await tg.get_entity(row["username"])
     if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
@@ -566,6 +567,8 @@ async def scan_channel_for_range(
             except FloodWaitError as exc:
                 delay = max(1, int(getattr(exc, "seconds", 1)) + 1)
                 logging.warning("Telegram FloodWait for %s: waiting %s seconds before retry", row["username"], delay)
+                if on_wait:
+                    await on_wait(delay)
                 await asyncio.sleep(delay)
 
         if not batch:
@@ -690,12 +693,15 @@ async def run_search(body: SearchRequest):
                 async with semaphore:
                     async def publish_batch(items):
                         await queue.put(("batch", row, items))
+                    async def publish_wait(seconds):
+                        await queue.put(("wait", row, seconds))
                     try:
                         await scan_channel_for_range(
                             tg, row, start_dt, end_dt, body.max_per_channel,
                             keywords=keywords if mode == "keywords" else None,
                             keyword_match=keyword_match,
-                            on_batch=publish_batch
+                            on_batch=publish_batch,
+                            on_wait=publish_wait
                         )
                         await queue.put(("done", row, None))
                     except Exception as exc:
@@ -706,9 +712,12 @@ async def run_search(body: SearchRequest):
             try:
                 while completed < len(channels):
                     event_type, row, payload = await queue.get()
+                    wait_seconds = None
                     if event_type == "batch":
                         current_search.extend(payload)
                         current_search.sort(key=lambda x:x.get("published_at", ""), reverse=True)
+                    elif event_type == "wait":
+                        wait_seconds = int(payload)
                     else:
                         completed += 1
                         if payload is None:
@@ -733,7 +742,8 @@ async def run_search(body: SearchRequest):
                         "channel_count":len(channels), "successful_channels":successful,
                         "post_count":len(current_search), "topic_count":len(topics_found),
                         "topics":topics_found, "errors":errors, "search_meta":search_meta,
-                        "last_channel":row["username"], "mode":mode
+                        "last_channel":row["username"], "mode":mode,
+                        "wait_seconds":wait_seconds
                     }, ensure_ascii=False) + "\n"
 
                 search_meta["finished_at"] = now_iso()
