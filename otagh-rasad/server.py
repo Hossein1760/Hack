@@ -1775,6 +1775,7 @@ def self_test():
     assert doran_file.is_file() and doran_file.stat().st_size > 10000, "Missing or incomplete Doran font"
     ui_source = INDEX_FILE.read_text(encoding="utf-8")
     assert '/static/app.js' in ui_source and '/static/Doran.ttf' in ui_source, "UI does not reference its bundled JS and Doran font"
+    assert 'id="stopSearch"' in ui_source and 'id="coverageModal"' in ui_source, "The stop-search control or source coverage modal is missing"
     assert similarity("گزارش تازه درباره مذاکرات هسته‌ای ایران و آمریکا درباره توافق هسته‌ای منتشر شد",
                       "گزارش جدید درباره مذاکرات هسته‌ای ایران و آمریکا درباره توافق هسته‌ای منتشر شد") > 0.2
     rows=[
