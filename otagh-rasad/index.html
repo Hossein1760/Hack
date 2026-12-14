@@ -197,7 +197,7 @@ button.danger{background:#713c4c;border-color:#a45e70}
         <label>نوع جست‌وجو
           <select id="searchMode" class="field">
             <option value="topics">کشف خودکار سوژه‌های مشترک</option>
-            <option value="keywords">جست‌وجوی دستی با کلیدواژه</option>
+            <option value="keywords">جست‌وجوی رویداد و خبرهای تکمیلی</option>
           </select>
         </label>
         <label>حداکثر پیام قابل بررسی از هر کانال
@@ -208,19 +208,14 @@ button.danger{background:#713c4c;border-color:#a45e70}
           <select id="minChannels" class="field"><option value="2">۲ کانال یا بیشتر</option><option value="3">۳ کانال یا بیشتر</option><option value="4">۴ کانال یا بیشتر</option><option value="5">۵ کانال یا بیشتر</option></select>
         </label>
         <div id="keywordSearchFields" class="wide keyword-fields" style="display:none">
-          <label>کلیدواژه‌ها یا عبارت‌های مورد جست‌وجو
-            <textarea id="searchKeywords" class="field" rows="3" placeholder="مثلاً: مذاکرات، تحریم، ایران و آمریکا"></textarea>
-            <small class="muted">چند واژه یا عبارت را با ویرگول یا هر کدام را در یک خط وارد کن.</small>
+          <label>شرح رویداد یا موضوع مورد جست‌وجو
+            <textarea id="searchKeywords" class="field" rows="3" placeholder="مثلاً: پیشنهاد کمک‌های بشردوستانه آمریکا به ایران که از سوی تهران رد شد"></textarea>
+            <small class="muted">موضوع را به زبان طبیعی بنویس. برنامه گزارش‌های مستقیم و خبرهای تکمیلی مرتبط، از جمله واکنش، تحلیل، تکذیب و پیامدها را پیدا می‌کند.</small>
           </label>
-          <label>شیوه تطبیق
-            <select id="keywordMatch" class="field">
-              <option value="any">وجود حداقل یکی از کلیدواژه‌ها</option>
-              <option value="all">وجود همه کلیدواژه‌ها در یک پیام</option>
-            </select>
-          </label>
+          <div class="info">در این حالت لازم نیست تمام عبارت عیناً در پیام وجود داشته باشد. تطبیق بر اساس بازیگرها، کنش، موضوع رویداد و نشانه‌های خبری انجام می‌شود.</div>
         </div>
       </div>
-      <div class="info" id="searchModeHelp">در حالت خودکار، متن پیام‌ها به واژه‌های کلیدی شکسته می‌شود. پیام‌هایی که دست‌کم دو کلیدواژه مشترک داشته باشند در یک گروه قرار می‌گیرند؛ سوژه وقتی نمایش داده می‌شود که در حداقل تعداد کانال مستقل انتخاب‌شده تکرار شده باشد.</div>
+      <div class="info" id="searchModeHelp">در حالت خودکار، پیام‌ها بر اساس قاب رویداد شامل بازیگر، کنش، موضوع و نشانه‌های مرتبط گروه‌بندی می‌شوند. واکنش‌ها، تحلیل‌ها، تکذیب‌ها و پیامدهای مرتبط نیز در همان پرونده و با برچسب جداگانه قرار می‌گیرند.</div>
       <div class="actions">
         <button class="primary" id="searchBtn">⌕ جست‌وجو و کشف سوژه‌ها</button>
         <button id="saveBankBtn" disabled>▣ ذخیره نتایج در بانک</button>
@@ -245,7 +240,7 @@ button.danger{background:#713c4c;border-color:#a45e70}
   </section>
 
   <section id="sources" class="page">
-    <div class="head"><h2>کانال‌های انتخابی برای پایش</h2><button class="primary" id="add">＋ افزودن کانال</button></div>
+    <div class="head"><h2>کانال‌های انتخابی برای پایش</h2><div class="actions" style="margin:0;align-items:center"><span id="channelCapacity" class="pill">۰ / ۱۰۰ کانال</span><button class="primary" id="add">＋ افزودن کانال</button></div></div>
     <div class="notice">کانال‌های عمومی یا کانال‌هایی را وارد کن که حساب شخصی متصل به آن‌ها دسترسی مشاهده دارد. نیازی نیست ربات مدیر کانال باشد.</div>
     <div class="card" id="sourceList"><div class="empty">هنوز کانالی ثبت نشده است.</div></div>
   </section>
@@ -327,7 +322,7 @@ button.danger{background:#713c4c;border-color:#a45e70}
     <div class="head"><h2>راهنما و حدود عملکرد</h2></div>
     <div class="card">
       <h3>روش کشف سوژه</h3>
-      <p class="muted">متن پیام‌های کانال‌های ثبت‌شده در بازه انتخابی دریافت می‌شود. متن‌های مشابه گروه‌بندی می‌شوند و فقط گروه‌هایی نمایش داده می‌شوند که حداقل در تعداد تعیین‌شده کانال مستقل تکرار شده باشند. برای هر سوژه، متن هر کانال، زمان انتشار، پیوند اصلی و رسانه‌های قابل دریافت جداگانه نشان داده می‌شود.</p>
+      <p class="muted">پیام‌ها با توجه به بازیگرها، کنش، موضوع و نشانه‌های رویداد گروه‌بندی می‌شوند. گزارش مستقیم، واکنش، تحلیل رسانه‌ای، تکذیب و پیامدهای مرتبط در یک پرونده قرار می‌گیرند و نوع هر پیام جداگانه مشخص می‌شود. فقط پرونده‌هایی نمایش داده می‌شوند که در حداقل تعداد تعیین‌شده کانال مستقل بازتاب داشته باشند.</p>
       <h3>ذخیره‌سازی</h3>
       <p class="muted">جست‌وجوهای تازه در پایگاه دائمی ثبت نمی‌شوند. نتایج فقط تا زمان بستن برنامه یا اجرای جست‌وجوی تازه در نشست جاری باقی می‌مانند. برای نگهداری بلندمدت از بانک ZIP استفاده کن. هر بانک شامل JSON و فایل‌های رسانه‌ای است.</p>
       <h3>خروجی رصدنامه</h3>
