@@ -21,7 +21,7 @@ from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, PhoneCodeExpiredError, FloodWaitError
 from telethon.tl.types import Channel
 
-APP_VERSION = "7.6.0"
+APP_VERSION = "7.7.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -287,141 +287,265 @@ def similarity(a: str, b: str) -> float:
     jaccard = len(shared) / max(1, union)
     return 0.45 * jaccard + 0.55 * containment
 
+# واژگان رویداد به‌جای شباهت عمومی واژه‌ها به کار می‌روند.
+# این فهرست عمداً محافظه‌کارانه است: مکان یا بازیگر به‌تنهایی شناسه رویداد نیست.
+EVENT_ANCHORS = {
+    "humanitarian_aid": [
+        "کمک بشردوستانه", "کمک های بشردوستانه", "کمک انسانی",
+        "اقلام بشردوستانه", "کالاهای بشردوستانه", "کمک های دارویی",
+        "کمک دارویی", "محموله دارویی", "محموله های دارویی",
+        "ارسال دارو", "ارسال دارو به ایران"
+    ],
+    "uav_radio_center": [
+        "مرکز ارتباطات هدایت رادیویی", "مرکز ارتباطات و هدایت رادیویی",
+        "مرکز هدایت رادیویی", "هدایت رادیویی پهپاد",
+        "مرکز ارتباطات پهپادهای"
+    ],
+    "al_salem_base": ["علی السالم", "پایگاه علی السالم", "پایگاه علی‌السالم"],
+    "sea_mine_incident": [
+        "مین دریایی", "مین های دریایی", "برخورد با مین",
+        "برخورد نفتکش با مین", "انفجار مین دریایی"
+    ],
+    "oil_tanker": ["نفتکش", "نفت کش", "نفتکش ها", "کشتی نفتکش", "کشتی های نفتکش"],
+    "mq9_drone": ["mq-9", "mq9", "ام کیو ۹", "ام کیو 9", "ام کیو۹"],
+    "mq1_drone": ["mq-1", "mq1", "ام کیو ۱", "ام کیو1"],
+    "mqm170_drone": ["mqm-170", "mqm170", "ام کیو ام ۱۷۰"],
+    "insulin_shortage": ["کمبود انسولین", "انسولین"],
+    "dimon_nuclear_site": ["دیمونا", "تاسیسات هسته ای دیمونا", "تأسیسات هسته ای دیمونا"],
+    "iran_us_nuclear_negotiations": [
+        "مذاکرات هسته ای ایران و آمریکا", "مذاکرات ایران و آمریکا درباره توافق هسته ای",
+        "مذاکره ایران و آمریکا درباره برنامه هسته ای", "توافق هسته ای ایران و آمریکا"
+    ],
+    "s400_f35": ["اس ۴۰۰", "اس 400", "s-400", "s400", "اف ۳۵", "f-35", "f35"],
+    "remigration_plan": ["بازمهاجرت", "باز مهاجرت", "مهاجرت معکوس"],
+    "minister_impeachment": ["استیضاح وزیر تعاون", "استیضاح وزیر کار", "احمد میدری"],
+    "political_prisoner_health": ["مرخصی درمانی", "درمان زندانی", "وضعیت جسمی زندانی"],
+    "death_sentences": ["حکم اعدام", "احکام اعدام", "دیوان عالی کشور"],
+    "snowfall": ["بارش برف", "برف سنگین", "بارش برف سنگین"]
+}
+
+EVENT_ACTION_PHRASES = {
+    "attack": ["حمله", "هدف قرار داد", "هدف قرار داده", "مورد اصابت قرار گرفت",
+               "درهم کوبید", "منهدم کرد", "سرنگون کرد", "انهدام", "بمباران"],
+    "proposal": ["پیشنهاد", "مطرح کرد", "ارائه کرد", "پیشنهاد داد", "اعلام آمادگی"],
+    "rejection": ["رد کرد", "رد شد", "نپذیرفت", "نپذیرفته", "مخالفت کرد"],
+    "denial": ["تکذیب", "نادرست است", "صحت ندارد", "دروغ خواند", "رد این خبر"],
+    "negotiation": ["مذاکره", "مذاکرات", "رایزنی", "گفتگو", "گفت و گو"],
+    "interception": ["رهگیری", "مقابله با حملات", "سرنگون", "مورد اصابت"],
+    "explosion": ["انفجار", "منفجر شد", "آتش گرفت", "آتش سوزی"],
+    "arrest": ["بازداشت", "دستگیر شد", "دستگیری"],
+    "election": ["انتخابات", "انتخاباتی", "رای گیری"],
+    "impeachment": ["استیضاح", "رای مخالف", "برکناری وزیر"],
+    "warning": ["هشدار داد", "هشدار داده", "تهدید کرد"],
+    "shortage": ["کمبود", "کمیاب شده", "در دسترس نیست"]
+}
+
+LOCATION_ALIASES = {
+    "کویت": ["کویت"],
+    "تنگه هرمز": ["تنگه هرمز", "هرمز"],
+    "جزیره هنگام": ["جزیره هنگام", "هنگام"],
+    "قشم": ["قشم", "جزیره قشم"],
+    "سوریه": ["سوریه", "دمشق"],
+    "ترکیه": ["ترکیه", "آنکارا"],
+    "اسپانیا": ["اسپانیا"],
+    "اسرائیل": ["اسرائیل", "اسراییل", "تل آویو"],
+    "بریتانیا": ["بریتانیا", "انگلیس", "بریتانیا"],
+    "دیمونا": ["دیمونا"]
+}
+
+PROFILE_GENERIC_TERMS = {
+    "مقام", "مقامات", "مسئول", "مسئولان", "سخنگو", "رئیس", "رییس",
+    "خبرنگار", "گزارشگر", "پژوهشگر", "کارشناس", "گفتگو", "تحلیل",
+    "تحلیلگر", "واکنش", "خبر", "گزارش", "رسانه", "کانال", "امروز",
+    "دیروز", "دوشنبه", "شنبه", "یکشنبه", "تازه", "جدید", "مطرح",
+    "اعلام", "اعلامیه", "اطلاعیه", "بر اساس", "براساس", "کشور",
+    "کشورهای", "منطقه", "جهان", "دولت", "جمهوری", "اسلامی",
+    "آمریکایی", "ایرانی", "اسرائیلی", "اسراییلی", "گفت", "گفته",
+    "افزود", "نوشت", "منتشر", "کرد", "شد", "است", "بود"
+}
+
 def _phrase_hits(text: str, phrases: list[str]) -> set[str]:
+    normalized = normalize_text(text)
     found = set()
     for phrase in phrases:
         p = normalize_text(phrase)
-        if p and p in text:
+        if not p:
+            continue
+        pattern = r"(?<![\w])" + re.escape(p).replace(r"\ ", r"\s+") + r"(?![\w])"
+        if re.search(pattern, normalized):
             found.add(p)
     return found
 
+def _lead_text(text: str, max_chars: int = 700) -> str:
+    """Extract the message's lead, so a passing mention deep in the body
+    cannot pull an otherwise unrelated post into another event dossier."""
+    raw = re.sub(r"https?://\S+", " ", (text or ""))
+    raw = re.sub(r"@\w+", " ", raw)
+    lines = [re.sub(r"\s+", " ", line).strip() for line in raw.splitlines() if line.strip()]
+    if not lines:
+        return ""
+    if len(lines) > 1:
+        lead = " ".join(lines[:2])
+    else:
+        sentences = re.split(r"(?<=[.!?؟])\s+", lines[0])
+        lead = " ".join(sentences[:2])
+    return lead[:max_chars].strip()
+
 def classify_relation(text: str) -> str:
-    normalized = normalize_text(text)
+    normalized = normalize_text(_lead_text(text, 520))
     for relation in ("denial", "analysis", "reaction", "impact"):
         if _phrase_hits(normalized, RELATION_CUES[relation]):
             return relation
     return "direct"
 
-def extract_event_profile(text: str) -> dict:
-    normalized = normalize_text(text)
+def _extract_actors(text: str) -> set[str]:
     entities = set()
-    actor_terms = set()
+    for actor, aliases in ACTOR_ALIASES.items():
+        if _phrase_hits(text, aliases):
+            entities.add(actor)
+    return entities
+
+def _extract_recipients(text: str) -> set[str]:
+    normalized = normalize_text(text)
+    recipients = set()
     for actor, aliases in ACTOR_ALIASES.items():
         for alias in aliases:
             phrase = normalize_text(alias)
-            if phrase and phrase in normalized:
-                entities.add(actor)
-                actor_terms.update(tokenize(phrase))
+            if not phrase:
+                continue
+            pattern = r"(?:به|برای|به مقصد|در اختیار)\s+" + re.escape(phrase) + r"(?![\w])"
+            if re.search(pattern, normalized):
+                recipients.add(actor)
+                break
+    return recipients
+
+def extract_event_profile(text: str) -> dict:
+    lead = _lead_text(text)
+    normalized = normalize_text(lead)
+    entities = _extract_actors(normalized)
+    recipients = _extract_recipients(normalized)
+
     actions = set()
     action_terms = set()
-    for action, phrases in EVENT_ACTIONS.items():
+    for action, phrases in EVENT_ACTION_PHRASES.items():
         hits = _phrase_hits(normalized, phrases)
         if hits:
             actions.add(action)
             for hit in hits:
                 action_terms.update(tokenize(hit))
-    objects = set()
-    object_terms = set()
-    for obj, phrases in EVENT_OBJECTS.items():
+
+    event_anchors = set()
+    anchor_terms = set()
+    for anchor, phrases in EVENT_ANCHORS.items():
         hits = _phrase_hits(normalized, phrases)
         if hits:
-            objects.add(obj)
+            event_anchors.add(anchor)
             for hit in hits:
-                object_terms.update(tokenize(hit))
-    if "کمک_بشردوستانه" in objects:
-        objects.discard("کمک_مالی")
-        objects.discard("کمک_تسلیحاتی")
-    if "کمک_مالی" in objects or "کمک_تسلیحاتی" in objects:
-        objects.discard("کمک_بشردوستانه")
-    all_actor_words = actor_terms
-    focus = tokenize(normalized) - all_actor_words - action_terms
-    relation = classify_relation(normalized)
+                anchor_terms.update(tokenize(hit))
+
+    locations = set()
+    for place, aliases in LOCATION_ALIASES.items():
+        if _phrase_hits(normalized, aliases):
+            locations.add(place)
+
+    actor_terms = set()
+    for actor in entities:
+        actor_terms.update(tokenize(actor))
+        actor_terms.update(tokenize(" ".join(ACTOR_ALIASES.get(actor, []))))
+
+    location_terms = set()
+    for place in locations:
+        location_terms.update(tokenize(place))
+        location_terms.update(tokenize(" ".join(LOCATION_ALIASES.get(place, []))))
+
+    focus = tokenize(normalized) - actor_terms - action_terms - anchor_terms - location_terms
+    focus = {word for word in focus if len(word) >= 4 and word not in PROFILE_GENERIC_TERMS}
+
     return {
         "entities": entities,
+        "recipients": recipients,
         "actions": actions,
-        "objects": objects,
+        "event_anchors": event_anchors,
+        "locations": locations,
         "focus": focus,
-        "relation": relation,
-        "length": len(normalized)
+        "relation": classify_relation(lead),
+        "length": len(normalized),
+        "lead": lead
     }
 
 def _profile_richness(profile: dict) -> int:
-    return 5 * len(profile["entities"]) + 5 * len(profile["actions"]) + 7 * len(profile["objects"]) + min(6, len(profile["focus"]))
+    return (
+        12 * len(profile["event_anchors"]) +
+        7 * len(profile["recipients"]) +
+        5 * len(profile["entities"]) +
+        4 * len(profile["actions"]) +
+        min(8, len(profile["focus"]))
+    )
 
 def _profile_index_terms(profile: dict) -> set[str]:
-    terms = set(profile["entities"]) | set(profile["actions"]) | set(profile["objects"])
-    terms.update(sorted(profile["focus"], key=lambda x: (-len(x), x))[:10])
+    terms = set(profile["event_anchors"]) | set(profile["entities"]) | set(profile["actions"])
+    terms.update(profile.get("recipients", set()))
+    terms.update(profile.get("locations", set()))
+    terms.update(sorted(profile["focus"], key=lambda x: (-len(x), x))[:12])
     return terms
 
 def event_pair_score(left: dict, right: dict) -> float:
+    """Conservative event-level match. Shared country names or generic words
+    are never enough; explicit event anchors and compatible roles are required."""
+    shared_anchors = left["event_anchors"] & right["event_anchors"]
     shared_entities = left["entities"] & right["entities"]
+    shared_recipients = left.get("recipients", set()) & right.get("recipients", set())
     shared_actions = left["actions"] & right["actions"]
-    shared_objects = left["objects"] & right["objects"]
     shared_focus = left["focus"] & right["focus"]
-    has_relation_context = left["relation"] != "direct" or right["relation"] != "direct"
+    shared_locations = left.get("locations", set()) & right.get("locations", set())
+    followup = left["relation"] != "direct" or right["relation"] != "direct"
 
+    if left.get("recipients") and right.get("recipients") and not shared_recipients:
+        return 0.0
     if left["entities"] and right["entities"] and not shared_entities:
         return 0.0
-    if len(left["entities"]) >= 2 and len(right["entities"]) >= 2 and len(shared_entities) < 2 and not has_relation_context:
-        return 0.0
-    if left["actions"] and right["actions"] and not shared_actions:
-        if not (shared_objects and has_relation_context):
+    if left.get("locations") and right.get("locations") and not shared_locations:
+        # Distinct named locations are a strong contradiction for one incident.
+        if not shared_anchors:
             return 0.0
-    if left["objects"] and right["objects"] and not shared_objects:
-        return 0.0
 
-    score = 3.0 * len(shared_entities) + 3.0 * len(shared_actions) + 4.0 * len(shared_objects)
-    score += min(3.0, 0.8 * len(shared_focus))
-    if shared_entities and shared_actions and (shared_objects or shared_focus or has_relation_context):
-        return score + 2.0
-    if shared_entities and shared_objects and (shared_actions or has_relation_context):
-        return score + 1.5
-    if shared_actions and shared_objects and (shared_focus or has_relation_context):
-        return score + 1.0
-    if not (left["entities"] or right["entities"] or left["actions"] or right["actions"] or left["objects"] or right["objects"]):
-        return score + 4.0 if len(shared_focus) >= 2 else 0.0
-    if shared_entities and has_relation_context and (shared_actions or shared_objects) and (shared_objects or shared_focus):
-        return score + 0.5
-    return 0.0
+    if shared_anchors:
+        # Two different specific event anchors may coexist in one story, but
+        # at least one must match exactly. A shared location alone is not enough.
+        if left["actions"] and right["actions"] and not shared_actions and not followup:
+            return 0.0
+        score = 10.0 * len(shared_anchors)
+        score += 2.5 * len(shared_entities)
+        score += 2.0 * len(shared_actions)
+        score += 2.0 * len(shared_recipients)
+        score += min(2.0, 0.5 * len(shared_focus))
+        if not shared_entities and not shared_locations and not shared_recipients:
+            return 0.0
+        return score
+
+    # Fallback for events without a curated anchor: require the same actors,
+    # same action, and at least two distinctive terms from the lead.
+    if left.get("event_anchors") or right.get("event_anchors"):
+        return 0.0
+    if not shared_entities or not shared_actions or len(shared_focus) < 2:
+        return 0.0
+    if left.get("recipients") and right.get("recipients") and not shared_recipients:
+        return 0.0
+    return 3.0 * len(shared_entities) + 3.0 * len(shared_actions) + min(3.0, len(shared_focus))
 
 def matches_event_query(text: str, query_profile: dict) -> bool:
     candidate = extract_event_profile(text)
-    shared_entities = query_profile["entities"] & candidate["entities"]
-    shared_actions = query_profile["actions"] & candidate["actions"]
-    shared_objects = query_profile["objects"] & candidate["objects"]
-    shared_focus = query_profile["focus"] & candidate["focus"]
-    query_entities = query_profile["entities"]
-
-    if query_entities and not shared_entities:
-        return False
-    if len(query_entities) >= 2 and len(shared_entities) < 2:
-        # یک خبر تکمیلی می‌تواند نام یکی از بازیگران را بیاورد، اما باید
-        # هم کنش رویداد و هم یک نشانه موضوعی مشخص را حفظ کرده باشد.
-        if not (shared_entities and shared_actions and (shared_objects or shared_focus) and candidate["relation"] != "direct"):
-            return False
-    if query_profile["actions"] and candidate["actions"] and not shared_actions:
-        if not (shared_objects and candidate["relation"] != "direct"):
-            return False
-    if query_profile["objects"] and candidate["objects"] and not shared_objects:
-        return False
-
-    score = 2.5 * len(shared_entities) + 2.5 * len(shared_actions) + 3.5 * len(shared_objects)
-    score += min(3.0, 0.9 * len(shared_focus))
-    if shared_entities and (shared_actions or shared_objects) and (shared_objects or shared_focus or candidate["relation"] != "direct"):
-        return score >= 4.0
-    if not query_entities and not query_profile["actions"] and not query_profile["objects"]:
-        return len(shared_focus) >= 2
-    if not query_entities and shared_actions and shared_objects:
-        return score >= 5.0
-    return False
+    if query_profile.get("event_anchors"):
+        return event_pair_score(query_profile, candidate) >= 10.0
+    # When a query has no known event anchor, fall back only to a strong
+    # actor-action-focus match; a bag of shared words is deliberately rejected.
+    return event_pair_score(query_profile, candidate) >= 8.0
 
 def profile_for_row(row: dict) -> dict:
     cached = row.get("_event_profile")
     if cached:
         return cached
     return extract_event_profile(row.get("text") or "")
-
-
 
 
 def media_url_for(row: dict) -> str | None:
@@ -434,16 +558,24 @@ def media_url_for(row: dict) -> str | None:
     return "/media/" + quote(Path(name).name)
 
 def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
-    # گروه‌بندی بر مبنای قاب رویداد انجام می‌شود، نه هم‌پوشانی هر دو واژه.
-    # هر گروه یک هسته ثابت دارد تا پیام‌های تکمیلی نتوانند موضوع را منحرف کنند.
+    # هسته هر پرونده ثابت است: پیام‌های بعدی نمی‌توانند با افزودن واژه‌های تازه،
+    # تعریف رویداد را تغییر دهند یا دو پرونده مستقل را به هم زنجیر کنند.
+    profiles = [(row, profile_for_row(row)) for row in rows]
+    profiles = [
+        pair for pair in profiles
+        if pair[1]["event_anchors"] or (
+            pair[1]["entities"] and pair[1]["actions"] and len(pair[1]["focus"]) >= 2
+        )
+    ]
+    profiles.sort(
+        key=lambda pair: (_profile_richness(pair[1]), pair[0].get("published_at", "")),
+        reverse=True
+    )
+
     clusters: list[dict] = []
     anchor_groups: dict[str, set[int]] = {}
-    ordered = sorted(rows, key=lambda x: x.get("published_at", ""), reverse=True)
 
-    for row in ordered:
-        profile = profile_for_row(row)
-        if not profile["focus"] and not profile["entities"] and not profile["actions"] and not profile["objects"]:
-            continue
+    for row, profile in profiles:
         anchors = _profile_index_terms(profile)
         candidate_ids: set[int] = set()
         for anchor in anchors:
@@ -451,27 +583,25 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
 
         best_index, best_score = None, 0.0
         for group_index in sorted(candidate_ids):
-            group = clusters[group_index]
-            score = event_pair_score(profile, group["core_profile"])
-            if score > best_score:
+            core = clusters[group_index]["core_profile"]
+            score = event_pair_score(profile, core)
+            if score >= 10.0 and score > best_score:
                 best_index, best_score = group_index, score
 
-        if best_index is not None and best_score >= 5.0:
-            group_index = best_index
-            group = clusters[group_index]
-            group["rows"].append(row)
-            if _profile_richness(profile) > _profile_richness(group["core_profile"]):
-                group["core_profile"] = profile
-                group["core_row"] = row
-                for anchor in _profile_index_terms(profile):
-                    anchor_groups.setdefault(anchor, set()).add(group_index)
-        else:
+        if best_index is None:
             group_index = len(clusters)
             clusters.append({
                 "rows": [row],
                 "core_profile": profile,
                 "core_row": row
             })
+            for anchor in anchors:
+                anchor_groups.setdefault(anchor, set()).add(group_index)
+        else:
+            group_index = best_index
+            clusters[group_index]["rows"].append(row)
+            # فقط برای یافتن نامزدهای بعدی، نشانه‌های پیام ثبت می‌شوند؛
+            # تصمیم عضویت پیام بعدی همچنان با هسته ثابت پرونده سنجیده می‌شود.
             for anchor in anchors:
                 anchor_groups.setdefault(anchor, set()).add(group_index)
 
@@ -494,7 +624,7 @@ def build_topics(rows: list[dict], min_channels: int = 2) -> list[dict]:
             title = first.get("channel_title") or first.get("channel_username") or "کانال بدون نام"
             shown_posts = []
             for item in source_posts:
-                relation = classify_relation(item.get("text") or "")
+                relation = classify_relation(_lead_text(item.get("text") or ""))
                 relation_counts[relation] = relation_counts.get(relation, 0) + 1
                 item_profile = profile_for_row(item)
                 if item.get("media_path") and media_url_for(item):
