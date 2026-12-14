@@ -289,7 +289,7 @@ function renderPost(post) {
   return '<div class="row">' + (post.media_url ? '<div style="width:118px;flex-shrink:0">' + postMedia(post) + '</div>' : '') +
     '<div class="grow"><b>' + esc(post.channel_title || post.channel_username) + '</b>' +
     '<p class="post-text">' + esc(post.text || "پیام رسانه‌ای بدون کپشن") + '</p>' +
-    '<div class="meta"><span>' + esc(faDate(post.published_at)) + '</span>' +
+    '<div class="meta"><span class="pill">' + esc(post.relation_label || "گزارش مستقیم") + '</span><span>' + esc(faDate(post.published_at)) + '</span>' +
     (post.link ? '<a href="' + esc(post.link) + '" target="_blank" rel="noopener">منبع اصلی ↗</a>' : '') + '</div></div></div>';
 }
 async function loadPosts() {
