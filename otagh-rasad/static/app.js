@@ -538,6 +538,7 @@ function bindEvents() {
   $("searchMode").addEventListener("change", () => {
     const manual = $("searchMode").value === "keywords";
     $("keywordSearchFields").style.display = manual ? "grid" : "none";
+    $("minChannels").closest("label").style.display = manual ? "none" : "grid";
     $("searchBtn").textContent = manual ? "⌕ جست‌وجوی کلیدواژه در کانال‌ها" : "⌕ جست‌وجو و کشف سوژه‌ها";
     $("searchModeHelp").textContent = manual
       ? "در حالت دستی، فقط پیام‌هایی نمایش داده می‌شوند که کلیدواژه‌ها یا عبارت‌های واردشده را داشته باشند. گزینه «هرکدام» با وجود یک کلیدواژه و گزینه «همه» با وجود تمام کلیدواژه‌ها در یک پیام تطبیق می‌دهد."
