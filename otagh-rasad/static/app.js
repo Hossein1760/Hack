@@ -117,6 +117,8 @@ function renderTopic(topic) {
     '<span class="pill">آخرین انتشار: ' + esc(faDate(topic.newest)) + '</span></div>' +
     '<h3 class="topic-title">' + esc(topic.title) + '</h3>' +
     '<p class="topic-summary">' + esc(topic.sample || "") + '</p>' +
+    ((topic.keywords || []).length ? '<div class="topic-keywords"><small>کلیدواژه‌های مشترک:</small> ' +
+      topic.keywords.map(word => '<span>' + esc(word) + '</span>').join("") + '</div>' : '') +
     '<div class="topic-stats">' + (topic.channels || []).map(x => '<span>' + esc(x) + '</span>').join("") + '</div>' +
     '<h4>رسانه‌های برتر این سوژه</h4>' + topicMedia(media) +
     '<div class="head"><h4>هر رسانه چه گفته است؟</h4><span class="pill">' + sources.length + ' منبع مستقل</span></div>' +
