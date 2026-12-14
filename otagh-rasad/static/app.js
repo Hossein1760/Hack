@@ -10,7 +10,9 @@ const state = {
   busy: false,
   searchController: null,
   stopRequested: false,
-  topicsById: Object.create(null)
+  topicsById: Object.create(null),
+  manualSources: [],
+  manualQueryText: ""
 };
 
 function esc(value) {
@@ -59,7 +61,7 @@ function setPage(page) {
   const titles = {
     dashboard:"میز رصد و جست‌وجو",
     topics:"سوژه‌های مشترک",
-    posts:"پیام‌های همین جست‌وجو",
+    posts:"جست‌وجوی دستی",
     sources:"مدیریت کانال‌ها",
     settings:"تنظیمات برنامه",
     banks:"یافته‌های قبلی",
@@ -71,7 +73,7 @@ function setPage(page) {
   document.querySelectorAll(".nav [data-page]").forEach(button => button.classList.toggle("active", button.dataset.page === page));
   if ($("pageTitle")) $("pageTitle").textContent = titles[page];
   if (page === "sources") loadSources();
-  if (page === "posts") loadPosts();
+  if (page === "posts") loadCurrentSearchOutput();
   if (page === "topics") loadTopics();
   if (page === "dashboard") refreshStatus();
 }
@@ -171,19 +173,13 @@ function renderTopic(topic) {
   '</article>';
 }
 
-function openCoverage(topicId, sourceIndex) {
-  const topic = state.topicsById[String(topicId)];
-  const source = topic?.sources?.[Number(sourceIndex)];
-  if (!topic || !source) {
-    toast("خبرهای این منبع در دسترس نیستند؛ سوژه‌ها را دوباره بارگذاری کن.", "error");
-    return;
-  }
+function renderCoverageMessages(source, dossierTitle) {
   $("coverageTitle").textContent = source.title || source.username || "خبرگزاری";
   const items = source.items || [];
   $("coverageSubtitle").textContent =
-    topic.title + " · نمایش " + Number(items.length).toLocaleString("fa-IR") +
-    " پیام از " + Number(source.post_count || 0).toLocaleString("fa-IR") + " پیام مرتبط این منبع";
-  $("coverageContent").innerHTML = items.length ? items.map((item, index) => {
+    dossierTitle + " · نمایش " + Number(items.length).toLocaleString("fa-IR") +
+    " پیام از " + Number(source.post_count || items.length).toLocaleString("fa-IR") + " پیام این منبع";
+  $("coverageContent").innerHTML = items.length ? items.map(item => {
     const mediaHtml = item.media_url
       ? (item.media_type === "video"
           ? '<button type="button" class="ghost" data-media-url="' + esc(item.media_url) +
@@ -203,6 +199,23 @@ function openCoverage(topicId, sourceIndex) {
       '</div></article>';
   }).join("") : '<div class="empty">از این منبع پیامی در پرونده موجود نیست.</div>';
   $("coverageModal").classList.add("show");
+}
+function openCoverage(topicId, sourceIndex) {
+  const topic = state.topicsById[String(topicId)];
+  const source = topic?.sources?.[Number(sourceIndex)];
+  if (!topic || !source) {
+    toast("خبرهای این منبع در دسترس نیستند؛ سوژه‌ها را دوباره بارگذاری کن.", "error");
+    return;
+  }
+  renderCoverageMessages(source, topic.title || "سوژه مشترک");
+}
+function openManualCoverage(sourceIndex) {
+  const source = state.manualSources[Number(sourceIndex)];
+  if (!source) {
+    toast("مطالب این خبرگزاری در دسترس نیست؛ نتایج جست‌وجوی دستی را دوباره بارگذاری کن.", "error");
+    return;
+  }
+  renderCoverageMessages(source, state.manualQueryText || "جست‌وجوی دستی");
 }
 function closeCoverage() {
   $("coverageModal").classList.remove("show");
@@ -395,6 +408,69 @@ function renderPost(post) {
     '<div class="meta"><span class="pill">' + esc(post.relation_label || "گزارش مستقیم") + '</span><span>' + esc(faDate(post.published_at)) + '</span>' +
     (post.link ? '<a href="' + esc(post.link) + '" target="_blank" rel="noopener">منبع اصلی ↗</a>' : '') + '</div></div></div>';
 }
+function renderManualSource(source, index) {
+  const cover = source.cover || null;
+  let coverContent = "";
+  if (cover) {
+    coverContent = cover.type === "video"
+      ? '<video src="' + esc(cover.url) + '" muted autoplay loop playsinline preload="metadata"></video>'
+      : '<img src="' + esc(cover.url) + '" alt="تصویر منتخب ' + esc(source.title || "خبرگزاری") + '" loading="lazy">';
+  } else {
+    coverContent = '<div class="ig-cover-empty"><span class="cover-symbol">▧</span><b>تصویری از این منبع دریافت نشده</b><small>برای دیدن پیام‌های متنی، کارت را باز کن</small></div>';
+  }
+  const coverButton = '<button type="button" class="ig-cover manual-source-cover" data-manual-source-index="' + index +
+    '" aria-label="مشاهده همه خبرهای ' + esc(source.title || source.username || "این منبع") + '">' +
+      coverContent + '<span class="ig-cover-shade"></span>' +
+      '<span class="ig-cover-top"><span class="ig-cover-badge">خبرگزاری / منبع</span><span class="ig-cover-badge">' +
+        Number(source.post_count || 0).toLocaleString("fa-IR") + ' خبر</span></span>' +
+      '<span class="ig-cover-bottom"><strong>' + esc(source.title || source.username || "خبرگزاری") +
+        '</strong><span class="ig-cover-play">⌕</span></span>' +
+    '</button>';
+  return '<article class="ig-topic-card manual-source-card">' + coverButton +
+    '<div class="ig-card-body">' +
+      '<h3 class="ig-topic-title manual-source-title">' + esc(source.title || source.username || "خبرگزاری") + '</h3>' +
+      (source.username ? '<p class="ig-topic-summary" dir="ltr">@' + esc(source.username) + '</p>' : '') +
+      '<div class="ig-topic-meta">' +
+        '<span class="pill ok">' + Number(source.post_count || 0).toLocaleString("fa-IR") + ' پیام مرتبط</span>' +
+        '<span class="pill">آخرین انتشار: ' + esc(faDate(source.newest)) + '</span>' +
+      '</div>' +
+      '<button type="button" class="primary manual-open-source" data-manual-source-index="' + index +
+        '">مشاهده همه خبرهای این منبع</button>' +
+    '</div></article>';
+}
+async function loadManualResults() {
+  if (!$("postList")) return;
+  const query = $("postQuery")?.value || "";
+  try {
+    const params = new URLSearchParams({q:query});
+    const data = await api("/api/manual-results?" + params.toString());
+    state.manualSources = data.sources || [];
+    state.manualQueryText = data.query_text || state.currentMeta.query_text || "";
+    const isManual = state.currentMeta.mode === "keywords" || Boolean(data.query_text);
+    if ($("manualSearchActions")) $("manualSearchActions").style.display = isManual && data.post_count ? "flex" : "none";
+    if ($("manualSearchMeta")) {
+      $("manualSearchMeta").innerHTML = isManual
+        ? '<b>موضوع جست‌وجو:</b> ' + esc(state.manualQueryText || "جست‌وجوی دستی") +
+          ' · <b>خبرگزاری‌ها:</b> ' + Number(data.source_count || 0).toLocaleString("fa-IR") +
+          ' · <b>پیام‌های مرتبط:</b> ' + Number(data.post_count || 0).toLocaleString("fa-IR")
+        : "برای نمایش این بخش، نوع جست‌وجو را روی «جست‌وجوی رویداد و خبرهای تکمیلی» بگذار و جست‌وجو را اجرا کن.";
+    }
+    $("postList").innerHTML = state.manualSources.length
+      ? '<div class="manual-source-feed">' + state.manualSources.map(renderManualSource).join("") + '</div>'
+      : '<div class="empty">' + (isManual
+          ? "برای این جست‌وجوی دستی پیامی پیدا نشده است."
+          : "نتایج جست‌وجوی دستی پس از اجرای جست‌وجو در اینجا به‌صورت کارت خبرگزاری‌ها نمایش داده می‌شود.") + '</div>';
+    if ($("manualReportBtn")) $("manualReportBtn").disabled = !data.post_count;
+    if ($("manualSaveBtn")) $("manualSaveBtn").disabled = !data.post_count;
+  } catch (error) {
+    $("postList").innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
+  }
+}
+async function loadCurrentSearchOutput() {
+  if (state.currentMeta.mode === "keywords") return loadManualResults();
+  return loadPosts();
+}
+
 async function loadPosts() {
   if (!$("postList")) return;
   try {
