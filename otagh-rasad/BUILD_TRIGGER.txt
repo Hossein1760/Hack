@@ -1,1 +1,2 @@
 Version 7.5.0: remove fixed per-channel scan timeout; let the user set 1–50000 messages per channel; fetch Telegram history in 100-message pages with FloodWait-aware retry and live wait status; add automatic keyword-overlap topic clustering with shared-keyword labels; add manual keyword/phrase search with any/all matching and incremental matching-message display.
+7.7.0 — trigger final validated Windows build for event-level discovery
