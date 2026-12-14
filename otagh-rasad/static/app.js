@@ -144,7 +144,7 @@ function renderTopic(topic) {
       coverContent + '<span class="ig-cover-shade"></span>' +
       '<span class="ig-cover-top"><span class="ig-cover-badge">سوژه مشترک</span><span class="ig-cover-badge">' +
         Number(topic.channel_count || 0).toLocaleString("fa-IR") + ' منبع</span></span>' +
-      '<span class="ig-cover-bottom"><strong>' + esc(topic.title || "") + '</strong>' +
+      '<span class="ig-cover-bottom"><strong>' + esc(hero ? ((hero.type === "video" ? "ویدئوی منتخب از " : "تصویر منتخب از ") + (hero.channel || "منابع")) : "رسانه این سوژه در پیام‌ها موجود نیست") + '</strong>' +
         (hero ? '<span class="ig-cover-play">' + (hero.type === "video" ? "▶" : "⌕") + '</span>' : '') +
       '</span>' +
     '</button>' +
@@ -179,9 +179,10 @@ function openCoverage(topicId, sourceIndex) {
     return;
   }
   $("coverageTitle").textContent = source.title || source.username || "خبرگزاری";
-  $("coverageSubtitle").textContent =
-    topic.title + " · " + Number(source.post_count || 0).toLocaleString("fa-IR") + " پیام در این منبع";
   const items = source.items || [];
+  $("coverageSubtitle").textContent =
+    topic.title + " · نمایش " + Number(items.length).toLocaleString("fa-IR") +
+    " پیام از " + Number(source.post_count || 0).toLocaleString("fa-IR") + " پیام مرتبط این منبع";
   $("coverageContent").innerHTML = items.length ? items.map((item, index) => {
     const mediaHtml = item.media_url
       ? (item.media_type === "video"
