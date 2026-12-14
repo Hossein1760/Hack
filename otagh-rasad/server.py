@@ -832,8 +832,6 @@ async def fetch_channel(row: dict) -> int:
         except FloodWaitError as exc:
             delay = max(1, int(getattr(exc, "seconds", 1)) + 1)
             logging.warning("Telegram FloodWait resolving %s: waiting %s seconds", row["username"], delay)
-            if on_wait:
-                await on_wait(delay)
             await asyncio.sleep(delay)
     if not isinstance(entity, Channel) or not getattr(entity, "broadcast", False):
         raise ValueError("این شناسه، کانال عمومی قابل مشاهده نیست.")
@@ -1330,16 +1328,6 @@ async def add_channel(body: ChannelInput):
         raise HTTPException(401, "ابتدا حساب تلگرام را از بخش تنظیمات متصل کن.")
 
     normalized = normalize_channel(body.input)
-    with db() as con:
-        existing = con.execute("SELECT id FROM channels WHERE username=?", (
-            normalized if not normalized.startswith(("invite:", "privateid:")) else "__lookup__" + normalized
-        )).fetchone()
-        count = int(con.execute("SELECT COUNT(*) FROM channels").fetchone()[0])
-    if existing:
-        return {"ok": True, "message": "این کانال از قبل در فهرست منابع ثبت شده است."}
-    if count >= MAX_CHANNELS:
-        raise HTTPException(400, "ظرفیت ثبت منابع تکمیل شده است؛ حداکثر ۱۰۰ کانال می‌توان ثبت کرد.")
-
     try:
         entity = None
         stored_username = normalized
@@ -1376,6 +1364,12 @@ async def add_channel(body: ChannelInput):
 
         display_title = body.name.strip() or getattr(entity, "title", None) or ("@" + (entity.username or stored_username))
         with db() as con:
+            existing = con.execute("SELECT id FROM channels WHERE username=?", (stored_username,)).fetchone()
+            if existing:
+                return {"ok": True, "message": "این کانال از قبل در فهرست منابع ثبت شده است."}
+            count = int(con.execute("SELECT COUNT(*) FROM channels").fetchone()[0])
+            if count >= MAX_CHANNELS:
+                raise HTTPException(400, "ظرفیت ثبت منابع تکمیل شده است؛ حداکثر ۱۰۰ کانال می‌توان ثبت کرد.")
             con.execute(
                 """INSERT OR IGNORE INTO channels(username,title,entity_id,accessible,status,created_at)
                    VALUES(?,?,?,?,?,?)""",
