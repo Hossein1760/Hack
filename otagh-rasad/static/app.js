@@ -12,7 +12,10 @@ const state = {
   stopRequested: false,
   topicsById: Object.create(null),
   manualSources: [],
-  manualQueryText: ""
+  manualQueryText: "",
+  channels: [],
+  selectedChannelIds: new Set(),
+  channelFilter: ""
 };
 
 function esc(value) {
@@ -297,6 +300,8 @@ async function runSearch() {
   const mode = $("searchMode").value;
   const maxMessages = Number($("maxPerChannel").value);
   const keywords = $("searchKeywords")?.value || "";
+  const selectedChannelIds = Array.from(state.selectedChannelIds).map(Number).filter(Number.isInteger);
+  if (!selectedChannelIds.length) return toast("حداقل یک کانال را برای جست‌وجو انتخاب کن.", "error");
   if (!start || !end) return toast("تاریخ شروع و پایان را تعیین کن.", "error");
   if (end < start) return toast("تاریخ پایان نمی‌تواند قبل از شروع باشد.", "error");
   if (!Number.isInteger(maxMessages) || maxMessages < 1 || maxMessages > 50000) {
@@ -339,6 +344,7 @@ async function runSearch() {
         keywords:"",
         query_text:keywords,
         keyword_match:"any",
+        channel_ids:selectedChannelIds,
         tz_offset_minutes:new Date(start + "T00:00:00").getTimezoneOffset()
       })
     });
@@ -541,22 +547,105 @@ async function loadPosts() {
     $("postList").innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
   }
 }
+function persistChannelSelection() {
+  try {
+    localStorage.setItem("otagh-rasad-selected-channels", JSON.stringify(Array.from(state.selectedChannelIds)));
+    localStorage.setItem("otagh-rasad-known-channels", JSON.stringify(state.channels.map(channel => Number(channel.id))));
+  } catch {}
+}
+function syncChannelSelection() {
+  const validIds = state.channels.map(channel => Number(channel.id));
+  let saved = null, known = null;
+  try {
+    saved = JSON.parse(localStorage.getItem("otagh-rasad-selected-channels") || "null");
+    known = JSON.parse(localStorage.getItem("otagh-rasad-known-channels") || "null");
+  } catch {}
+  if (!Array.isArray(saved)) {
+    state.selectedChannelIds = new Set(validIds);
+  } else {
+    const selected = new Set(saved.map(Number).filter(id => validIds.includes(id)));
+    const knownIds = new Set(Array.isArray(known) ? known.map(Number) : []);
+    validIds.forEach(id => { if (!knownIds.has(id)) selected.add(id); });
+    state.selectedChannelIds = selected;
+  }
+  persistChannelSelection();
+}
+function renderSearchChannelPicker() {
+  const target = $("searchChannelPicker");
+  if (!target) return;
+  const needle = String(state.channelFilter || "").trim().toLocaleLowerCase();
+  const filtered = state.channels.filter(channel => {
+    const haystack = [channel.title, channel.username, channel.category].join(" ").toLocaleLowerCase();
+    return !needle || haystack.includes(needle);
+  });
+  const grouped = new Map();
+  filtered.forEach(channel => {
+    const category = channel.category || "سایر منابع";
+    if (!grouped.has(category)) grouped.set(category, []);
+    grouped.get(category).push(channel);
+  });
+  const selectedCount = state.selectedChannelIds.size;
+  if ($("selectedChannelCount")) {
+    $("selectedChannelCount").textContent =
+      selectedCount.toLocaleString("fa-IR") + " از " + state.channels.length.toLocaleString("fa-IR") + " کانال انتخاب شده";
+  }
+  target.innerHTML = grouped.size ? Array.from(grouped.entries()).map(([category, channels], index) =>
+    '<details class="channel-picker-group"' + (index === 0 ? " open" : "") + '>' +
+      '<summary><span>' + esc(category) + '</span><small>' +
+        channels.filter(channel => state.selectedChannelIds.has(Number(channel.id))).length.toLocaleString("fa-IR") +
+        ' از ' + channels.length.toLocaleString("fa-IR") + '</small></summary>' +
+      '<div class="channel-picker-grid">' + channels.map(channel =>
+        '<label class="channel-choice-row"><input type="checkbox" data-search-channel="' + Number(channel.id) + '"' +
+          (state.selectedChannelIds.has(Number(channel.id)) ? " checked" : "") + '>' +
+          '<span class="channel-choice-name">' + esc(channel.title || channel.username) + '</span>' +
+          '<small dir="ltr">' + esc(channel.username || "") + '</small></label>'
+      ).join("") + '</div></details>'
+  ).join("") : '<div class="empty">کانالی با این مشخصات پیدا نشد.</div>';
+}
+function setAllSearchChannels(checked) {
+  state.selectedChannelIds = checked
+    ? new Set(state.channels.map(channel => Number(channel.id)))
+    : new Set();
+  persistChannelSelection();
+  renderSearchChannelPicker();
+}
+function renderChannelManager() {
+  const target = $("sourceList");
+  if (!target) return;
+  const grouped = new Map();
+  state.channels.forEach(channel => {
+    const category = channel.category || "سایر منابع";
+    if (!grouped.has(category)) grouped.set(category, []);
+    grouped.get(category).push(channel);
+  });
+  target.innerHTML = grouped.size ? Array.from(grouped.entries()).map(([category, channels]) =>
+    '<section class="channel-manager-group"><h3>' + esc(category) + ' <span>' +
+      channels.length.toLocaleString("fa-IR") + '</span></h3>' +
+      channels.map(channel =>
+        '<div class="channel-manager-row"><div class="grow"><b>' + esc(channel.title || channel.username) +
+        '</b><a href="' + esc(channel.full_link || "#") + '" target="_blank" rel="noopener" dir="ltr">' +
+        esc(channel.full_link || channel.username) + '</a><small>' + esc(channel.status) + '</small></div>' +
+        '<span class="pill ' + (channel.accessible ? "ok" : "warn") + '">' +
+        (channel.accessible ? "دسترسی تأییدشده" : "نیازمند بررسی") + '</span>' +
+        '<button class="danger" data-delete-channel="' + Number(channel.id) + '">حذف</button></div>'
+      ).join("") +
+    '</section>'
+  ).join("") : '<div class="empty">هنوز کانالی ثبت نشده است.</div>';
+}
 async function loadSources() {
   try {
     const data = await api("/api/channels");
-    const cap = Number(data.max_channels || 100);
-    const count = Number(data.count ?? (data.items || []).length);
+    state.channels = data.items || [];
+    const cap = Number(data.max_channels || 150);
+    const count = Number(data.count ?? state.channels.length);
     if ($("channelCapacity")) $("channelCapacity").textContent = count.toLocaleString("fa-IR") + " / " + cap.toLocaleString("fa-IR") + " کانال";
     if ($("add")) $("add").disabled = count >= cap;
-    $("sourceList").innerHTML = data.items.length ? data.items.map(channel =>
-      '<div class="row"><div class="grow"><b>' + esc(channel.title || channel.username) +
-      '</b><small>' + esc(channel.username) + ' · ' + esc(channel.status) + '</small></div>' +
-      '<span class="pill ' + (channel.accessible ? "ok" : "warn") + '">' +
-      (channel.accessible ? "قابل مشاهده" : "بررسی دسترسی") + '</span>' +
-      '<button class="danger" data-delete-channel="' + Number(channel.id) + '">حذف</button></div>'
-    ).join("") : '<div class="empty">هنوز کانالی ثبت نشده است.</div>';
+    syncChannelSelection();
+    renderChannelManager();
+    renderSearchChannelPicker();
   } catch (error) {
     $("sourceList").innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
+    if ($("searchChannelPicker")) $("searchChannelPicker").innerHTML = '<div class="empty">' + esc(error.message) + '</div>';
   }
 }
 async function addChannel() {
@@ -832,6 +921,21 @@ function bindEvents() {
       : "در حالت خودکار، هر پیام جداگانه و بر اساس تیتر، کنش، بازیگر، مقصد، مکان و نشانه‌های مشخص رویداد بررسی می‌شود. واژه‌های عمومی مشترک کافی نیستند و هسته هر پرونده ثابت می‌ماند تا رویدادهای متفاوت ادغام نشوند.";
   });
   $("searchBtn").addEventListener("click", runSearch);
+  $("selectAllChannels").addEventListener("click", () => setAllSearchChannels(true));
+  $("clearAllChannels").addEventListener("click", () => setAllSearchChannels(false));
+  $("searchChannelFilter").addEventListener("input", event => {
+    state.channelFilter = event.target.value || "";
+    renderSearchChannelPicker();
+  });
+  $("searchChannelPicker").addEventListener("change", event => {
+    const checkbox = event.target.closest("[data-search-channel]");
+    if (!checkbox) return;
+    const channelId = Number(checkbox.dataset.searchChannel);
+    if (checkbox.checked) state.selectedChannelIds.add(channelId);
+    else state.selectedChannelIds.delete(channelId);
+    persistChannelSelection();
+    renderSearchChannelPicker();
+  });
   $("stopSearch").addEventListener("click", stopSearch);
   $("saveBankBtn").addEventListener("click", saveBank);
   $("saveBankPageBtn").addEventListener("click", saveBank);
