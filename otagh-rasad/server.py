@@ -681,7 +681,7 @@ async def run_search(body: SearchRequest):
             yield json.dumps({
                 "type":"started", "channel_count":len(channels),
                 "mode":mode, "keywords":keywords, "search_meta":search_meta
-            }, ensure_ascii=False) + "\\n"
+            }, ensure_ascii=False) + "\n"
 
             # یک درخواست تاریخچه در هر لحظه تا احتمال FloodWait کاهش یابد.
             semaphore = asyncio.Semaphore(1)
@@ -734,7 +734,7 @@ async def run_search(body: SearchRequest):
                         "post_count":len(current_search), "topic_count":len(topics_found),
                         "topics":topics_found, "errors":errors, "search_meta":search_meta,
                         "last_channel":row["username"], "mode":mode
-                    }, ensure_ascii=False) + "\\n"
+                    }, ensure_ascii=False) + "\n"
 
                 search_meta["finished_at"] = now_iso()
                 final_topics = build_topics(current_search, body.min_channels) if mode == "topics" else []
@@ -748,7 +748,7 @@ async def run_search(body: SearchRequest):
                     "post_count":len(current_search), "topic_count":len(final_topics),
                     "channel_count":len(channels), "errors":errors,
                     "search_meta":search_meta, "mode":mode
-                }, ensure_ascii=False) + "\\n"
+                }, ensure_ascii=False) + "\n"
             finally:
                 for task in tasks:
                     if not task.done():
