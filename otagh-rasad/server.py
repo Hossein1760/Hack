@@ -40,8 +40,68 @@ CONFIG_FILE = USER_DIR / "telegram_config.dpapi"
 POLL_SECONDS = 120
 MAX_MEDIA_BYTES = 50 * 1024 * 1024
 MAX_MEDIA_FILES_PER_CHANNEL = 10
-MAX_CHANNELS = 100
+MAX_CHANNELS = 150
 MAX_BANK_BYTES = 8 * 1024 * 1024 * 1024
+
+DEFAULT_NEWS_CHANNELS = [
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "خبرگزاری تسنیم", "TasnimNews"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "خبرگزاری فارس", "Farsna"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "خبرگزاری ایسنا", "isna"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "خبرگزاری مهر", "Mehrnews"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "باشگاه خبرنگاران جوان", "yjcnewschannel"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "خبرگزاری ایرنا", "IRNA_1313"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "شبکه خبر", "iribnews"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "خبرگزاری برنا", "Bornanews_ir"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "خبرگزاری ایلنا", "ilnair"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "خبرگزاری میزان", "mizanplus"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "خانه ملت", "Icana"),
+    ("خبرگزاری‌ها و رسانه‌های رسمی ایران", "مشرق نیوز", "mashreghnews_channel"),
+
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "بی‌بی‌سی فارسی", "BBCPersian"),
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "ایران اینترنشنال", "IranintlTV"),
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "صدای آمریکا", "VOAfarsi"),
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "رادیو فردا", "RadioFarda"),
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "دویچه‌وله فارسی", "dw_farsi"),
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "یورونیوز فارسی", "euronewspe"),
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "منوتو", "ManotoTV"),
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "العربیه فارسی", "AlArabiya_far"),
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "الجزیره فارسی", "AjaNews_persian"),
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "آنادولو فارسی", "aa_persian"),
+    ("رسانه‌های فارسی‌زبان خارج از ایران", "میدل‌ایست نیوز", "mdeastnews"),
+
+    ("کانال‌های خبری مستقل و پرمخاطب", "وحید آنلاین", "VahidOnline"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "خبرفوری", "akhbarefori"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "آخرین خبر", "akharinkhabar"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "خبر ویژه", "Khabare_vije"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "اخبار منتخب", "akhbar_montakhab"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "خبرهای فوری مهم", "Khabar_Fouri"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "تابناک", "TeleTabnak"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "فرارو", "fararunews"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "انتخاب", "Entekhab_ir"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "دیده‌بان ایران", "didebaniran"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "رویداد۲۴", "rouydad24"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "انصاف نیوز", "ensafnews"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "خبرآنلاین", "khabaronline"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "پارسینه", "parsine"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "صرفاً جهت اطلاع", "serfan_jahate_ettela"),
+    ("کانال‌های خبری مستقل و پرمخاطب", "رجا نیوز", "rajanews_com"),
+
+    ("کانال‌های سیاسی، امنیتی و منطقه‌ای", "صابرین نیوز", "Saberin_ir"),
+    ("کانال‌های سیاسی، امنیتی و منطقه‌ای", "بیسیمچی مدیا", "bisimchimedia"),
+    ("کانال‌های سیاسی، امنیتی و منطقه‌ای", "فارس بین‌الملل", "FarsNewsInt"),
+    ("کانال‌های سیاسی، امنیتی و منطقه‌ای", "جهان تسنیم", "JahanTasnim"),
+    ("کانال‌های سیاسی، امنیتی و منطقه‌ای", "جهان ایرنا", "jahan_irna"),
+    ("کانال‌های سیاسی، امنیتی و منطقه‌ای", "سهام نیوز", "sahamnewsorg"),
+    ("کانال‌های سیاسی، امنیتی و منطقه‌ای", "رصد", "rasadkhabar"),
+    ("کانال‌های سیاسی، امنیتی و منطقه‌ای", "اصلاحات نیوز", "Eslahatnews"),
+    ("کانال‌های سیاسی، امنیتی و منطقه‌ای", "بلومبرگ فارسی", "persiannbloomberg"),
+
+    ("کانال‌های اقتصادی و بازار", "اقتصاد آنلاین", "eghtesadonline"),
+    ("کانال‌های اقتصادی و بازار", "اقتصادنیوز", "Eghtesadnews_com"),
+    ("کانال‌های اقتصادی و بازار", "دنیای اقتصاد", "den_ir"),
+    ("کانال‌های اقتصادی و بازار", "تجارت‌نیوز", "tejaratnews"),
+    ("کانال‌های اقتصادی و بازار", "شانا", "shananewsroom"),
+]
 
 api_id: int | None = None
 api_hash: str | None = None
@@ -116,7 +176,41 @@ def initialize_database() -> None:
             last_message_id INTEGER NOT NULL DEFAULT 0,
             accessible INTEGER NOT NULL DEFAULT 0,
             status TEXT NOT NULL DEFAULT 'ثبت‌شده',
-            created_at TEXT NOT NULL)""")
+            created_at TEXT NOT NULL,
+            category TEXT NOT NULL DEFAULT 'سایر منابع')""")
+        channel_columns = {row["name"] for row in con.execute("PRAGMA table_info(channels)")}
+        if "category" not in channel_columns:
+            con.execute("ALTER TABLE channels ADD COLUMN category TEXT NOT NULL DEFAULT 'سایر منابع'")
+        con.execute("""CREATE TABLE IF NOT EXISTS app_meta(
+            key TEXT PRIMARY KEY, value TEXT NOT NULL)""")
+        seeded = con.execute(
+            "SELECT value FROM app_meta WHERE key='default_news_channels_v1'"
+        ).fetchone()
+        if not seeded:
+            present = int(con.execute("SELECT COUNT(*) FROM channels").fetchone()[0])
+            room = max(0, MAX_CHANNELS - present)
+            inserted = 0
+            for category, title, username in DEFAULT_NEWS_CHANNELS:
+                existing = con.execute(
+                    "SELECT id,category FROM channels WHERE lower(username)=lower(?)",
+                    (username,)
+                ).fetchone()
+                if existing:
+                    if not existing["category"] or existing["category"] == "سایر منابع":
+                        con.execute("UPDATE channels SET category=? WHERE id=?", (category, existing["id"]))
+                    continue
+                if inserted >= room:
+                    continue
+                con.execute(
+                    """INSERT INTO channels(username,title,entity_id,accessible,status,created_at,category)
+                       VALUES(?,?,NULL,0,?,?,?)""",
+                    (username, title, "ثبت در فهرست؛ دسترسی هنگام جست‌وجو بررسی می‌شود", now_iso(), category)
+                )
+                inserted += 1
+            con.execute(
+                "INSERT OR REPLACE INTO app_meta(key,value) VALUES('default_news_channels_v1',?)",
+                (json.dumps({"inserted": inserted, "catalogue_total": len(DEFAULT_NEWS_CHANNELS)}, ensure_ascii=False),)
+            )
         con.execute("""CREATE TABLE IF NOT EXISTS posts(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
@@ -1083,6 +1177,7 @@ class SearchRequest(BaseModel):
     keywords: str = ""
     keyword_match: str = "any"
     query_text: str = ""
+    channel_ids: list[int] | None = None
 
 class ReportRequest(BaseModel):
     topic_id: str = Field(min_length=8, max_length=40)
@@ -1261,6 +1356,16 @@ async def scan_channel_for_range(
                     (getattr(entity, "title", None), str(entity.id), row["id"]))
     return found
 
+def select_channels_for_search(available_channels: list[dict], selected_ids: list[int] | None) -> list[dict]:
+    if selected_ids is None:
+        return list(available_channels)
+    wanted = {int(value) for value in selected_ids if int(value) > 0}
+    selected = [row for row in available_channels if int(row.get("id") or 0) in wanted]
+    if not selected:
+        raise HTTPException(400, "حداقل یک کانال را برای جست‌وجو انتخاب کن.")
+    return selected
+
+
 @app.post("/api/search")
 async def run_search(body: SearchRequest):
     global current_search, search_meta
@@ -1268,9 +1373,10 @@ async def run_search(body: SearchRequest):
     if not await tg.is_user_authorized():
         raise HTTPException(401, "ابتدا حساب تلگرام را متصل کن.")
     with db() as con:
-        channels = [dict(x) for x in con.execute("SELECT * FROM channels ORDER BY id")]
-    if not channels:
+        all_channels = [dict(x) for x in con.execute("SELECT * FROM channels ORDER BY id")]
+    if not all_channels:
         raise HTTPException(400, "هنوز کانالی در مدیریت منابع ثبت نشده است.")
+    channels = select_channels_for_search(all_channels, body.channel_ids)
     start_dt, end_dt = parse_search_dates(body)
 
     mode = str(body.mode or "topics").strip().lower()
@@ -1296,6 +1402,8 @@ async def run_search(body: SearchRequest):
                 "min_channels": body.min_channels, "tz_offset_minutes": body.tz_offset_minutes,
                 "scanned_channels": len(channels), "successful_channels": 0,
                 "completed_channels": 0, "max_per_channel": body.max_per_channel,
+                "selected_channel_ids": [int(row["id"]) for row in channels],
+                "selected_channels": [row.get("username") for row in channels],
                 "mode": mode, "keywords": keywords, "query_text": query_text, "keyword_match": keyword_match,
                 "searched_at": now_iso(), "errors": []
             }
@@ -1440,8 +1548,10 @@ async def tg_logout():
 @app.get("/api/channels")
 def list_channels():
     with db() as con:
-        rows=[dict(r) for r in con.execute("SELECT * FROM channels ORDER BY id DESC")]
-    return {"items":[{"id":r["id"],"username":("@"+r["username"]) if not str(r["username"]).startswith("private_") else "کانال خصوصی", "title":r["title"],
+        rows=[dict(r) for r in con.execute("SELECT * FROM channels ORDER BY category,title,id")]
+    return {"items":[{"id":r["id"],"username":("@"+r["username"]) if not str(r["username"]).startswith("private_") else "کانال خصوصی",
+                      "full_link":("https://t.me/"+r["username"]) if not str(r["username"]).startswith("private_") else "",
+                      "title":r["title"], "category":r.get("category") or "سایر منابع",
                       "status":r["status"],"accessible":bool(r["accessible"])} for r in rows],
             "count":len(rows), "max_channels":MAX_CHANNELS}
 
@@ -1497,9 +1607,9 @@ async def add_channel(body: ChannelInput):
             if count >= MAX_CHANNELS:
                 raise HTTPException(400, "ظرفیت ثبت منابع تکمیل شده است؛ حداکثر ۱۰۰ کانال می‌توان ثبت کرد.")
             con.execute(
-                """INSERT OR IGNORE INTO channels(username,title,entity_id,accessible,status,created_at)
-                   VALUES(?,?,?,?,?,?)""",
-                (stored_username, display_title, str(entity.id), 1, "آماده پایش", now_iso())
+                """INSERT OR IGNORE INTO channels(username,title,entity_id,accessible,status,created_at,category)
+                   VALUES(?,?,?,?,?,?,?)""",
+                (stored_username, display_title, str(entity.id), 1, "آماده پایش", now_iso(), "سایر منابع")
             )
         return {"ok": True, "message": "کانال ثبت شد؛ دسترسی حساب تلگرام تأیید شد."}
     except HTTPException:
