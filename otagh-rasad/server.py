@@ -22,7 +22,7 @@ from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, P
 from telethon.tl.types import Channel, ChatInviteAlready, PeerChannel
 from telethon.tl.functions.messages import CheckChatInviteRequest
 
-APP_VERSION = "7.10.0"
+APP_VERSION = "7.11.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
