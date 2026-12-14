@@ -236,6 +236,33 @@ class TopicTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             normalize_channel("https://example.com/not-a-channel")
 
+    def test_best_topic_media_becomes_representative_cover(self):
+        rows = [
+            self.row("گزارش درباره مذاکرات هسته‌ای ایران و آمریکا درباره توافق هسته‌ای منتشر شد", "channel_a"),
+            self.row("خبر تازه درباره مذاکرات هسته‌ای ایران و آمریکا درباره توافق هسته‌ای منتشر شد", "channel_b"),
+        ]
+        rows[0]["media_path"] = "channel_a_1.jpg"
+        rows[0]["media_type"] = "image"
+        rows[0]["media_size"] = 9000
+        rows[0]["views"] = 250
+        rows[1]["media_path"] = "channel_b_2.mp4"
+        rows[1]["media_type"] = "video"
+        rows[1]["media_size"] = 120000
+        rows[1]["views"] = 1800
+        topic = build_topics(rows, 2)[0]
+        self.assertEqual(topic["representative_media"]["type"], "video")
+        self.assertEqual(topic["representative_media"]["views"], 1800)
+        self.assertEqual(topic["representative_media"]["channel"], "channel_b")
+
+    def test_new_visual_controls_are_present_in_the_bundled_ui(self):
+        html = server.INDEX_FILE.read_text(encoding="utf-8")
+        self.assertIn('id="stopSearch"', html)
+        self.assertIn('id="coverageModal"', html)
+        self.assertIn("ig-topic-card", html)
+        script = (server.STATIC_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn("function stopSearch()", script)
+        self.assertIn("function openCoverage(", script)
+
     def test_channel_capacity_is_explicitly_one_hundred(self):
         self.assertEqual(server.MAX_CHANNELS, 100)
 
