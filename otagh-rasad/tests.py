@@ -63,7 +63,7 @@ class TopicTests(unittest.TestCase):
 
     def test_keyword_parser_splits_multiple_input_styles(self):
         self.assertEqual(
-            parse_keywords("تحریم، مذاکرات\\nایران; امریکا"),
+            parse_keywords("تحریم، مذاکرات\nایران; امریکا"),
             ["تحریم", "مذاکرات", "ایران", "امریکا"]
         )
 
