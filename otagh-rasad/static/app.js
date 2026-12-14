@@ -173,6 +173,7 @@ async function runSearch() {
   }
 
   state.busy = true;
+  $("searchActivity").style.display = "block";
   $("searchBtn").disabled = true;
   $("searchProgress").style.display = "block";
   $("topicThreshold").value = String($("minChannels").value || 2);
