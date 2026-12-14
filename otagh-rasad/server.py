@@ -346,7 +346,7 @@ def extract_event_profile(text: str) -> dict:
     }
 
 def _profile_richness(profile: dict) -> int:
-    return 3 * len(profile["entities"]) + 3 * len(profile["actions"]) + 4 * len(profile["objects"]) + len(profile["focus"])
+    return 5 * len(profile["entities"]) + 5 * len(profile["actions"]) + 7 * len(profile["objects"]) + min(6, len(profile["focus"]))
 
 def _profile_index_terms(profile: dict) -> set[str]:
     terms = set(profile["entities"]) | set(profile["actions"]) | set(profile["objects"])
@@ -1039,7 +1039,7 @@ async def run_search(body: SearchRequest):
                 search_meta["finished_at"] = now_iso()
                 final_topics = build_topics(current_search, body.min_channels) if mode == "topics" else []
                 summary = (
-                    str(len(current_search)) + " پیام منطبق با کلیدواژه‌ها پیدا شد."
+                    str(len(current_search)) + " پیام مرتبط با شرح رویداد پیدا شد."
                     if mode == "keywords" else
                     str(len(current_search)) + " پیام بررسی شد؛ " + str(len(final_topics)) + " سوژه مشترک شناسایی شد."
                 )
