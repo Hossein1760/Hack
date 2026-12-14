@@ -359,7 +359,7 @@ class TopicTests(unittest.TestCase):
         )
         by_name = {source["title"]: source for source in sources}
         summary = by_name["agency_a"]["summary"]
-        self.assertIn("موضوع جست‌وجو", by_name["agency_a"]["topic_title"])
+        self.assertEqual(by_name["agency_a"]["topic_title"], "کمک بشردوستانه آمریکا به ایران")
         self.assertLess(summary.index("مقام‌های آمریکایی"), summary.index("مقام‌های ایرانی"))
         self.assertLess(summary.index("مقام‌های ایرانی"), summary.index("تهران"))
         self.assertNotIn("بازار جهانی نفت", summary)
