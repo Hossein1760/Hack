@@ -377,18 +377,29 @@ def _phrase_hits(text: str, phrases: list[str]) -> set[str]:
     return found
 
 def _lead_text(text: str, max_chars: int = 700) -> str:
-    """Extract the message's lead, so a passing mention deep in the body
-    cannot pull an otherwise unrelated post into another event dossier."""
+    """Use the headline/first sentence as the post's main event.
+    Later sentences may mention other news and must not create cross-topic matches."""
     raw = re.sub(r"https?://\S+", " ", (text or ""))
     raw = re.sub(r"@\w+", " ", raw)
     lines = [re.sub(r"\s+", " ", line).strip() for line in raw.splitlines() if line.strip()]
     if not lines:
         return ""
+
+    def first_sentence(value: str) -> str:
+        parts = re.split(r"(?<=[.!?؟])\s+", value.strip())
+        return parts[0].strip() if parts else value.strip()
+
     if len(lines) > 1:
-        lead = " ".join(lines[:2])
+        lead = lines[0]
+        if len(lead) < 140:
+            lead += " " + first_sentence(lines[1])
     else:
-        sentences = re.split(r"(?<=[.!?؟])\s+", lines[0])
-        lead = " ".join(sentences[:2])
+        lead = first_sentence(lines[0])
+        # Only rescue very short, non-informative headlines with one more sentence.
+        if len(lead) < 80:
+            parts = re.split(r"(?<=[.!?؟])\s+", lines[0])
+            if len(parts) > 1:
+                lead += " " + parts[1].strip()
     return lead[:max_chars].strip()
 
 def classify_relation(text: str) -> str:
