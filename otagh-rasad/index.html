@@ -145,6 +145,11 @@ button.danger{background:#713c4c;border-color:#a45e70}
 @media(max-width:900px){.theme-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.theme-options{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-field{max-width:none}}
 
+
+.keyword-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;border:1px dashed var(--line);border-radius:12px;background:var(--panel2)}
+.keyword-fields textarea{resize:vertical;min-height:84px;line-height:1.9}
+@media(max-width:600px){.keyword-fields{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body data-theme="ocean">
@@ -181,15 +186,39 @@ button.danger{background:#713c4c;border-color:#a45e70}
       <div class="form">
         <label>از تاریخ<input id="startDate" class="field" type="date"></label>
         <label>تا تاریخ<input id="endDate" class="field" type="date"></label>
-        <label>حداقل کانال مستقل برای تشکیل سوژه<select id="minChannels" class="field"><option value="2">۲ کانال یا بیشتر</option><option value="3">۳ کانال یا بیشتر</option><option value="4">۴ کانال یا بیشتر</option><option value="5">۵ کانال یا بیشتر</option></select></label>
-        <label>حداکثر پیام قابل بررسی از هر کانال<select id="maxPerChannel" class="field"><option value="200">۲۰۰ پیام</option><option value="500" selected>۵۰۰ پیام</option><option value="1000">۱۰۰۰ پیام</option><option value="2000">۲۰۰۰ پیام</option></select></label>
+        <label>نوع جست‌وجو
+          <select id="searchMode" class="field">
+            <option value="topics">کشف خودکار سوژه‌های مشترک</option>
+            <option value="keywords">جست‌وجوی دستی با کلیدواژه</option>
+          </select>
+        </label>
+        <label>حداکثر پیام قابل بررسی از هر کانال
+          <input id="maxPerChannel" class="field" type="number" min="1" max="50000" step="100" value="1000" inputmode="numeric">
+          <small class="muted">عدد دلخواه را وارد کن؛ از ۱ تا ۵۰٬۰۰۰ پیام برای هر کانال.</small>
+        </label>
+        <label>حداقل کانال مستقل برای تشکیل سوژه
+          <select id="minChannels" class="field"><option value="2">۲ کانال یا بیشتر</option><option value="3">۳ کانال یا بیشتر</option><option value="4">۴ کانال یا بیشتر</option><option value="5">۵ کانال یا بیشتر</option></select>
+        </label>
+        <div id="keywordSearchFields" class="wide keyword-fields" style="display:none">
+          <label>کلیدواژه‌ها یا عبارت‌های مورد جست‌وجو
+            <textarea id="searchKeywords" class="field" rows="3" placeholder="مثلاً: مذاکرات، تحریم، ایران و آمریکا"></textarea>
+            <small class="muted">چند واژه یا عبارت را با ویرگول یا هر کدام را در یک خط وارد کن.</small>
+          </label>
+          <label>شیوه تطبیق
+            <select id="keywordMatch" class="field">
+              <option value="any">وجود حداقل یکی از کلیدواژه‌ها</option>
+              <option value="all">وجود همه کلیدواژه‌ها در یک پیام</option>
+            </select>
+          </label>
+        </div>
       </div>
+      <div class="info" id="searchModeHelp">در حالت خودکار، متن پیام‌ها به واژه‌های کلیدی شکسته می‌شود. پیام‌هایی که دست‌کم دو کلیدواژه مشترک داشته باشند در یک گروه قرار می‌گیرند؛ سوژه وقتی نمایش داده می‌شود که در حداقل تعداد کانال مستقل انتخاب‌شده تکرار شده باشد.</div>
       <div class="actions">
         <button class="primary" id="searchBtn">⌕ جست‌وجو و کشف سوژه‌ها</button>
         <button id="saveBankBtn" disabled>▣ ذخیره نتایج در بانک</button>
         <button class="ghost" id="clearBtn">پاک‌کردن نتایج جاری</button>
       </div>
-      <div id="searchInfo" class="info">پس از انتخاب تاریخ، همه کانال‌های ثبت‌شده بررسی می‌شوند. فقط موضوعاتی نمایش داده می‌شوند که در چند کانال مستقل تکرار شده باشند.</div>
+      <div id="searchInfo" class="info">پس از انتخاب تاریخ و تعداد پیام، کانال‌ها بررسی می‌شوند. محدودیت زمانی ثابت برای هر کانال وجود ندارد؛ در صورت محدودیت موقت تلگرام، برنامه مکث می‌کند و ادامه می‌دهد.</div>
       <div id="searchProgress" style="display:none"><div class="progress"><span></span></div><p class="muted">در حال دریافت پیام‌ها و رسانه‌ها از کانال‌ها… این کار بسته به تعداد کانال‌ها و طول بازه ممکن است زمان ببرد.</p></div>
     </div>
 
