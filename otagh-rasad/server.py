@@ -401,12 +401,9 @@ def _lead_text(text: str, max_chars: int = 700) -> str:
         if len(lead) < 140:
             lead += " " + first_sentence(lines[1])
     else:
+        # In a single-paragraph post, retain only the lead sentence. Adding
+        # sentence two caused secondary mentions to contaminate event dossiers.
         lead = first_sentence(lines[0])
-        # Only rescue very short, non-informative headlines with one more sentence.
-        if len(lead) < 80:
-            parts = re.split(r"(?<=[.!?؟])\s+", lines[0])
-            if len(parts) > 1:
-                lead += " " + parts[1].strip()
     return lead[:max_chars].strip()
 
 def classify_relation(text: str) -> str:
