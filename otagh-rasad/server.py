@@ -22,7 +22,7 @@ from telethon.errors import SessionPasswordNeededError, PhoneCodeInvalidError, P
 from telethon.tl.types import Channel, ChatInviteAlready, PeerChannel
 from telethon.tl.functions.messages import CheckChatInviteRequest
 
-APP_VERSION = "7.12.0"
+APP_VERSION = "7.13.0"
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(sys._MEIPASS)
     USER_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path(sys.executable).parent))) / "OtaghRasadTabyeen"
@@ -1605,7 +1605,7 @@ async def add_channel(body: ChannelInput):
                 return {"ok": True, "message": "این کانال از قبل در فهرست منابع ثبت شده است."}
             count = int(con.execute("SELECT COUNT(*) FROM channels").fetchone()[0])
             if count >= MAX_CHANNELS:
-                raise HTTPException(400, "ظرفیت ثبت منابع تکمیل شده است؛ حداکثر ۱۰۰ کانال می‌توان ثبت کرد.")
+                raise HTTPException(400, "ظرفیت ثبت منابع تکمیل شده است؛ حداکثر ۱۵۰ کانال می‌توان ثبت کرد.")
             con.execute(
                 """INSERT OR IGNORE INTO channels(username,title,entity_id,accessible,status,created_at,category)
                    VALUES(?,?,?,?,?,?,?)""",
