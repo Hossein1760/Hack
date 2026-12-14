@@ -220,6 +220,7 @@ def initialize_database() -> None:
             UNIQUE(channel_id,message_id))""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_posts_published ON posts(published_at)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_posts_channel ON posts(channel_id)")
+    con.close()
 
 def normalize_text(value: str) -> str:
     value = (value or "").replace("\u200c", " ").replace("\u200f", " ").replace("\u200e", " ")
