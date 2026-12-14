@@ -4,7 +4,7 @@ from zipfile import ZipFile
 
 import server
 from PIL import Image
-from server import similarity, build_topics, dpapi_transform, build_topic_docx, parse_keywords, message_matches_keywords
+from server import similarity, build_topics, dpapi_transform, build_topic_docx, parse_keywords, message_matches_keywords, extract_event_profile, matches_event_query, classify_relation, RELATION_LABELS
 
 class TopicTests(unittest.TestCase):
     def row(self, text, channel):
@@ -129,6 +129,47 @@ class TopicTests(unittest.TestCase):
         finally:
             server.current_search = []
             image_path.unlink(missing_ok=True)
+
+
+    def test_event_frame_rejects_shared_words_about_different_recipients(self):
+        rows = [
+            self.row("آمریکا پیشنهاد کمک های بشردوستانه به ایران را مطرح کرد و تهران آن را رد کرد", "iran_channel"),
+            self.row("آمریکا کمک های بشردوستانه را برای سوریه ارسال کرد", "syria_channel"),
+        ]
+        self.assertEqual(build_topics(rows), [])
+
+    def test_event_frame_does_not_merge_different_actions_between_same_actors(self):
+        rows = [
+            self.row("مذاکرات ایران و آمریکا درباره توافق هسته‌ای ادامه یافت", "channel_a"),
+            self.row("آمریکا حمله نظامی به ایران را بررسی می‌کند", "channel_b"),
+        ]
+        self.assertEqual(build_topics(rows), [])
+
+    def test_related_reaction_is_kept_in_the_same_event_dossier(self):
+        rows = [
+            self.row("آمریکا پیشنهاد کمک های بشردوستانه به ایران را مطرح کرد", "channel_a"),
+            self.row("واشنگتن پیشنهاد کمک بشردوستانه به تهران را اعلام کرد", "channel_b"),
+            self.row("واکنش مقام‌های ایرانی به پیشنهاد کمک بشردوستانه واشنگتن", "channel_c"),
+            self.row("تحلیل پیامدهای رد کمک بشردوستانه آمریکا به ایران", "channel_d"),
+            self.row("خبر کمک بشردوستانه آمریکا به ایران تکذیب شد", "channel_e"),
+        ]
+        groups = build_topics(rows, 2)
+        self.assertEqual(len(groups), 1)
+        self.assertEqual(groups[0]["channel_count"], 5)
+        labels = [item["relation_label"] for source in groups[0]["sources"] for item in source["items"]]
+        self.assertIn(RELATION_LABELS["reaction"], labels)
+        self.assertIn(RELATION_LABELS["analysis"], labels)
+        self.assertIn(RELATION_LABELS["denial"], labels)
+
+    def test_natural_language_event_query_includes_related_coverage_and_rejects_other_story(self):
+        query = "کمک‌های بشردوستانه آمریکا به ایران که رد شد"
+        profile = extract_event_profile(query)
+        self.assertTrue(matches_event_query("واکنش تهران به پیشنهاد کمک بشردوستانه واشنگتن", profile))
+        self.assertTrue(matches_event_query("تحلیل پیامدهای رد کمک بشردوستانه آمریکا به ایران", profile))
+        self.assertFalse(matches_event_query("آمریکا کمک‌های بشردوستانه را به سوریه ارسال کرد", profile))
+
+    def test_channel_capacity_is_explicitly_one_hundred(self):
+        self.assertEqual(server.MAX_CHANNELS, 100)
 
 if __name__ == "__main__":
     unittest.main()
